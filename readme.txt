@@ -15,6 +15,8 @@ A search enhancement plugin for WordPress that delivers fast, accurate, and typo
 
 Loupe Search improves WordPress core search by maintaining its own index for fast lookups, supporting typo tolerance, phrase matching, basic exclusion operators, and per–post-type customization.
 
+https://www.youtube.com/watch?v=a0PPmodI8Lg
+
 = Core Features =
 
 * 🚀 Index-backed search engine replacing the WordPress default
