@@ -254,3 +254,13 @@ Loupe Search is copyright © 2024 [Per Søderlind](http://github.com/soderlind).
 Loupe Search is open-source software; you can redistribute it and/or modify it under the terms of the GNU General Public License, version 2, as published by the Free Software Foundation.
 
 Loupe Search is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for more information.
+
+## AI Contribution Attribution
+
+When AI tools contribute to development, include an `Assisted-by` tag with the tool and model version:
+
+```text
+Assisted-by: AGENT_NAME:MODEL_VERSION [TOOL1] [TOOL2]
+```
+
+List only specialized analysis tools; basic development tools such as Git, compilers, build tools, and editors do not need to be included.

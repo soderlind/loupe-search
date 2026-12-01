@@ -78,3 +78,124 @@ diff --git a/src/Internal/Search/Searcher.php b/src/Internal/Search/Searcher.php
  
                  foreach ($items as $item) {
                      $pos = strrpos($item, ':');
+
+diff --git a/src/Internal/Engine.php b/src/Internal/Engine.php
+index aa895f5..50e1406 100644
+--- a/src/Internal/Engine.php
++++ b/src/Internal/Engine.php
+@@ -110,0 +111 @@ class Engine
++        $this->refreshIndexState();
+@@ -115,0 +117 @@ class Engine
++        $this->refreshIndexState();
+@@ -121,0 +124 @@ class Engine
++        $this->refreshIndexState();
+@@ -142,0 +146 @@ class Engine
++        $this->refreshIndexState();
+@@ -155,0 +160 @@ class Engine
++        $this->refreshIndexState();
+@@ -164,0 +170,12 @@ class Engine
++    public function reset(): self
++    {
++        $this->refreshIndexState();
++        $this->executeIndexOperation(
++            function (): void {
++                $this->indexer->deleteAllDocuments(true);
++            },
++        );
++
++        return $this;
++    }
++
+@@ -169,0 +187 @@ class Engine
++        $this->refreshIndexState();
+@@ -218,0 +237 @@ class Engine
++        $this->refreshIndexState();
+@@ -305,0 +325 @@ class Engine
++        $this->refreshIndexState();
+@@ -327,0 +348 @@ class Engine
++        $this->refreshIndexState();
+@@ -351,0 +373 @@ class Engine
++        $this->refreshIndexState();
+@@ -393,0 +416,8 @@ class Engine
++    private function refreshIndexState(): void
++    {
++        if ($this->indexInfo->refresh()) {
++            $this->stateSetIndex = $this->createStateSetIndex(new StateSet($this));
++            $this->namespacedQueryCache = null;
++        }
++    }
++
+diff --git a/src/Internal/Index/IndexInfo.php b/src/Internal/Index/IndexInfo.php
+index da0e2af..45f2458 100644
+--- a/src/Internal/Index/IndexInfo.php
++++ b/src/Internal/Index/IndexInfo.php
+@@ -450,0 +451,47 @@ class IndexInfo
++    public function refresh(): bool
++    {
++        if ($this->needsSetup()) {
++            return false;
++        }
++
++        $previousUid = $this->indexUid;
++        $this->indexUid = null;
++        $currentUid = $this->getIndexUid();
++
++        if (null === $previousUid || $previousUid === $currentUid) {
++            return false;
++        }
++
++        $this->documentSchema = null;
++        $this->termsDocumentsSearchIndexName = null;
++
++        return true;
++    }
++
++    public function resetDocumentSchema(): void
++    {
++        $this->updateDocumentSchema([]);
++
++        $this->indexUid = $this->generateIndexUid();
++        $indexUid = $this->indexUid;
++        $this->engine->getIndexer()->recordChange(
++            function () use ($indexUid): void {
++                $this->engine->getBulkUpserterFactory()
++                    ->create(BulkUpsertConfig::create(
++                        self::TABLE_NAME_INDEX_INFO,
++                        ['key', 'value'],
++                        [
++                            ['engineVersion', Engine::VERSION],
++                            ['configHash', $this->engine->getConfiguration()->getIndexHash()],
++                            ['dependencyHash', $this->engine->getDependencyHash()],
++                            ['indexUid', $indexUid],
++                        ],
++                        ['key'],
++                        ConflictMode::Update,
++                    ))
++                    ->execute()
++                ;
++            },
++        );
++    }
++
+diff --git a/src/Internal/Index/Indexer.php b/src/Internal/Index/Indexer.php
+index eb23ef6..00eb535 100644
+--- a/src/Internal/Index/Indexer.php
++++ b/src/Internal/Index/Indexer.php
+@@ -81 +81 @@ class Indexer
+-    public function deleteAllDocuments(): void
++    public function deleteAllDocuments(bool $resetSchema = false): void
+@@ -86,0 +87,4 @@ class Indexer
++        if ($resetSchema) {
++            $this->engine->getIndexInfo()->resetDocumentSchema();
++        }
++
+diff --git a/src/Loupe.php b/src/Loupe.php
+index b850a03..c44169f 100644
+--- a/src/Loupe.php
++++ b/src/Loupe.php
+@@ -47,0 +48,5 @@ final class Loupe
++    public function reset(): void
++    {
++        $this->engine->reset();
++    }
++

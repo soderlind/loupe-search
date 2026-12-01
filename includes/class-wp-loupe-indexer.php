@@ -373,21 +373,45 @@ class WP_Loupe_Indexer {
 	}
 
 	/**
-	 * Rebuild a post type's index from scratch before a full reindex.
-	 *
-	 * deleteAllDocuments() keeps the document schema Loupe locked from the first
-	 * documents (and needsReindex() does not see it), so a field whose type has
-	 * changed would make every addDocuments() call fail. Deleting the index also
-	 * drops an outdated Loupe schema and partitions that no longer exist (or a
-	 * previous unpartitioned index).
+	 * Reset a post type's indexes in place before a full reindex.
 	 *
 	 * @param string $post_type
 	 */
 	private function clear_post_type_index( string $post_type ): void {
-		$this->delete_index_for_post_type( $post_type );
+		$this->schema_manager->clear_cache();
+		WP_Loupe_Factory::clear_instance_cache( $post_type );
+
+		foreach ( array_keys( $this->loupe ) as $key ) {
+			if ( $key === $post_type || 0 === strpos( (string) $key, "{$post_type}/" ) ) {
+				unset( $this->loupe[ $key ] );
+			}
+		}
+
+		$base_path            = $this->db->get_db_path( $post_type );
+		$existing_index_paths = [];
+		if ( file_exists( $base_path . '/loupe.db' ) ) {
+			$existing_index_paths[''] = $base_path;
+		}
+
+		foreach ( glob( $base_path . '/*/loupe.db' ) ?: [] as $database_path ) {
+			$partition = basename( dirname( $database_path ) );
+			$existing_index_paths[ $partition ] = dirname( $database_path );
+		}
+
+		foreach ( $existing_index_paths as $partition => $index_path ) {
+			$loupe = WP_Loupe_Factory::create_loupe_instance_at(
+				$post_type,
+				WP_Loupe_Partitions::language( $partition, $post_type ),
+				$index_path
+			);
+			$loupe->reset();
+		}
+
 		foreach ( WP_Loupe_Partitions::all( $post_type ) as $partition ) {
-			// Creates the empty index, so it reports ready even without posts.
-			$this->loupe_for( $post_type, $partition )->deleteAllDocuments();
+			if ( ! isset( $existing_index_paths[ $partition ] ) ) {
+				// Creates the empty index, so it reports ready even without posts.
+				$this->loupe_for( $post_type, $partition )->deleteAllDocuments();
+			}
 		}
 	}
 
@@ -639,38 +663,6 @@ class WP_Loupe_Indexer {
 			return [];
 		}
 		return array_map( 'intval', $ids );
-	}
-
-	/**
-	 * Deletes the on-disk Loupe index for a single post type.
-	 *
-	 * @param string $post_type
-	 */
-	private function delete_index_for_post_type( string $post_type ): void {
-		// Clear schema cache
-		$this->schema_manager->clear_cache();
-
-		// Clear the Loupe instance cache
-		WP_Loupe_Factory::clear_instance_cache();
-
-		// Include the base filesystem class from WordPress core if not already included
-		if ( ! class_exists( 'WP_Filesystem_Direct' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
-			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
-		}
-
-		$file_system_direct = new \WP_Filesystem_Direct( false );
-		$path               = $this->db->get_db_path( $post_type );
-
-		if ( $file_system_direct->is_dir( $path ) ) {
-			$file_system_direct->rmdir( $path, true );
-		}
-
-		foreach ( array_keys( $this->loupe ) as $key ) {
-			if ( $key === $post_type || 0 === strpos( (string) $key, "{$post_type}/" ) ) {
-				unset( $this->loupe[ $key ] );
-			}
-		}
 	}
 
 	/**

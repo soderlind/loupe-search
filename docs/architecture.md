@@ -229,10 +229,11 @@ first, so searches see partial results until it finishes.
    Loupe instances, and returns a state array
    (`post_types`, `idx`, `last_id`, `cleared`, `processed`, `processed_pt`).
 2. `reindex_batch_step()` processes one batch (10–2000 posts, default 500). The
-   first step for a post type clears its index: if `Loupe::needsReindex()` is
-   true, or `deleteAllDocuments()` raises a schema-mismatch error, the on-disk
-   directory is deleted outright by `delete_index_for_post_type()` and the
-   instance is rebuilt.
+   first step for a post type resets every existing partition in place, clearing
+   its documents and locked document schema while retaining the SQLite files.
+   This keeps already-open Loupe instances attached to the live database; the
+   index UID change refreshes their cached schema and search state. Missing
+   active partitions are initialized as empty indexes.
 3. Posts are fetched by keyset pagination — a prepared
    `SELECT ID … WHERE ID > %d ORDER BY ID ASC LIMIT %d` in
    `get_published_post_ids_after()` — so large sites never issue a large-offset
