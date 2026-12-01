@@ -177,6 +177,20 @@ class WP_Loupe_PartitionsTest extends TestCase {
 		$this->assertFileExists( $this->dir . '/post/loupe.db' );
 	}
 
+	public function test_clearing_an_index_drops_its_locked_document_schema(): void {
+		update_option( 'loupe_search_fields', [ 'post' => [ 'colour' => [ 'indexable' => true, 'filterable' => true ] ] ] );
+		$GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_language' ] = static fn() => 'fr';
+		$indexer   = $this->make_indexer();
+		$loupe_for = new \ReflectionMethod( WP_Loupe_Indexer::class, 'loupe_for' );
+		$loupe_for->invoke( $indexer, 'post' )->addDocument( [ 'id' => 1, 'post_type' => 'post', 'colour' => 'red' ] );
+
+		( new \ReflectionMethod( WP_Loupe_Indexer::class, 'clear_post_type_index' ) )->invoke( $indexer, 'post' );
+
+		// Before, the cleared index kept "colour" locked as a string and rejected the array.
+		$loupe_for->invoke( $indexer, 'post' )->addDocument( [ 'id' => 1, 'post_type' => 'post', 'colour' => [ 'red', 'blue' ] ] );
+		$this->assertSame( 1, $loupe_for->invoke( $indexer, 'post' )->countDocuments() );
+	}
+
 	public function test_each_partition_uses_its_own_language(): void {
 		$GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_partitions' ]         = static fn() => [ 'en', 'nb' ];
 		$GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_partition_language' ] = static fn( $language, $partition ) => 'nb' === $partition ? 'no' : 'en';

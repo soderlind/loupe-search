@@ -4,7 +4,7 @@ Tags: search, full-text search, typo-tolerant, bbpress, SQLite
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.7.4
+Stable tag: 1.7.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Donate link: https://paypal.me/PerSoderlind
@@ -177,6 +177,11 @@ Use Settings > Loupe Search > Reindex (batched), or run via WP-CLI:
 
 
 == Changelog ==
+
+= 1.7.5 =
+* Fixed: Facet values that contain a comma (e.g. "Oslo, Norway") are no longer split into separate, truncated values.
+* Fixed: Numbers in searchable list fields (taxonomy terms, array meta values) can be searched individually. Existing indexes are rebuilt automatically in the background after the update.
+* Fixed: A full reindex rebuilds each index from scratch, so changing a field's type (e.g. from text to a list) no longer makes the reindex fail.
 
 = 1.7.4 =
 * Added: Contextual help on Dashboard → Search insights (Overview, Periods, Reading the lists, Export, Privacy) with a link to the Search insights settings.

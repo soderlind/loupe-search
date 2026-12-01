@@ -20,7 +20,6 @@ class WP_Loupe_Indexer {
 	private $db;
 	private $schema_manager;
 	private $iso6391_lang;
-	private $last_reindex_rebuilds = [];
 	private $register_hooks;
 	private const LOUPE_SCHEMA_MISMATCH_SUBSTRINGS = [
 		'no such column: _user_id',
@@ -321,7 +320,6 @@ class WP_Loupe_Indexer {
 			wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ 'loupe_search_nonce_field' ] ) ), 'loupe_search_nonce_action' )
 		) {
 			$this->reindex_all();
-			$this->maybe_add_reindex_rebuild_notice();
 			WP_Loupe_Index_Notice::flush();
 			add_settings_error( 'loupe-search', 'loupe-search-reindex', __( 'Reindexing completed successfully!', 'loupe-search' ), 'updated' );
 
@@ -334,7 +332,6 @@ class WP_Loupe_Indexer {
 	 * @return void
 	 */
 	public function reindex_all() {
-		$this->last_reindex_rebuilds = [];
 		// Ensure required core columns exist (migration for post_date)
 		$this->ensure_required_columns();
 		// First, clear the search cache
@@ -376,58 +373,21 @@ class WP_Loupe_Indexer {
 	}
 
 	/**
-	 * Empty a post type's index before a full reindex, rebuilding it from scratch
-	 * when its on-disk schema is out of date.
+	 * Rebuild a post type's index from scratch before a full reindex.
 	 *
-	 * A partitioned index is always rebuilt from scratch, which also drops partitions
-	 * that no longer exist (and a previous unpartitioned index).
+	 * deleteAllDocuments() keeps the document schema Loupe locked from the first
+	 * documents (and needsReindex() does not see it), so a field whose type has
+	 * changed would make every addDocuments() call fail. Deleting the index also
+	 * drops an outdated Loupe schema and partitions that no longer exist (or a
+	 * previous unpartitioned index).
 	 *
 	 * @param string $post_type
 	 */
 	private function clear_post_type_index( string $post_type ): void {
-		if ( WP_Loupe_Partitions::is_partitioned( $post_type ) ) {
-			$this->delete_index_for_post_type( $post_type );
-			foreach ( WP_Loupe_Partitions::all( $post_type ) as $partition ) {
-				// Creates the empty partition, so it reports ready even without posts.
-				$this->loupe_for( $post_type, $partition )->deleteAllDocuments();
-			}
-			return;
-		}
-
-		// Partitions that are no longer used (e.g. the multilingual add-on was deactivated).
-		if ( glob( $this->db->get_db_path( $post_type ) . '/*/loupe.db' ) ) {
-			$this->delete_index_for_post_type( $post_type );
-		}
-
-		// If Loupe indicates the on-disk schema/version needs a rebuild, do that first.
-		// This avoids calling deleteAllDocuments() against an old schema (e.g. missing _id / _user_id).
-		$should_rebuild = false;
-		$loupe          = $this->loupe_for( $post_type );
-		if ( method_exists( $loupe, 'needsReindex' ) ) {
-			try {
-				$should_rebuild = (bool) $loupe->needsReindex();
-			} catch (\Throwable $e) {
-				$should_rebuild = false;
-			}
-		}
-		if ( $should_rebuild ) {
-			WP_Loupe_Utils::debug_log( '[WP Loupe] Rebuilding index for post type due to Loupe needsReindex(): ' . $post_type );
-			$this->record_reindex_rebuild( $post_type, 'needsReindex()' );
-			$this->delete_index_for_post_type( $post_type );
-		}
-
-		// Always clear the index for this post type, even if there are zero published posts.
-		// Using deleteAllDocuments on a current schema is fine; for old schemas we rebuild above or in the catch below.
-		try {
-			$this->loupe_for( $post_type )->deleteAllDocuments();
-		} catch (\Throwable $e) {
-			if ( $this->is_loupe_schema_mismatch_error( $e ) ) {
-				WP_Loupe_Utils::debug_log( '[WP Loupe] deleteAllDocuments schema mismatch during reindex for ' . $post_type . ': ' . $e->getMessage() );
-				$this->record_reindex_rebuild( $post_type, 'schema mismatch during deleteAllDocuments()' );
-				$this->delete_index_for_post_type( $post_type );
-			} else {
-				throw $e;
-			}
+		$this->delete_index_for_post_type( $post_type );
+		foreach ( WP_Loupe_Partitions::all( $post_type ) as $partition ) {
+			// Creates the empty index, so it reports ready even without posts.
+			$this->loupe_for( $post_type, $partition )->deleteAllDocuments();
 		}
 	}
 
@@ -510,7 +470,6 @@ class WP_Loupe_Indexer {
 	 * @return array Batched reindex state.
 	 */
 	public function reindex_batch_init( $post_types = null ): array {
-		$this->last_reindex_rebuilds = [];
 		// Refresh post types (either from provided list or from settings)
 		$this->set_post_types( $post_types );
 		// Ensure required core columns exist (migration for post_date)
@@ -680,35 +639,6 @@ class WP_Loupe_Indexer {
 			return [];
 		}
 		return array_map( 'intval', $ids );
-	}
-
-	private function record_reindex_rebuild( string $post_type, string $reason ): void {
-		$this->last_reindex_rebuilds[ $post_type ] = $reason;
-	}
-
-	private function maybe_add_reindex_rebuild_notice(): void {
-		if ( ! ( defined( 'WP_DEBUG' ) && WP_DEBUG ) ) {
-			return;
-		}
-		if ( empty( $this->last_reindex_rebuilds ) ) {
-			return;
-		}
-		if ( ! function_exists( 'add_settings_error' ) ) {
-			return;
-		}
-
-		$parts = [];
-		foreach ( $this->last_reindex_rebuilds as $post_type => $reason ) {
-			$parts[] = sprintf( '%s (%s)', $post_type, $reason );
-		}
-
-		$message = sprintf(
-			/* translators: %s: list of post types and reasons */
-			__( 'Loupe Search debug: index rebuild triggered for %s.', 'loupe-search' ),
-			esc_html( implode( ', ', $parts ) )
-		);
-
-		add_settings_error( 'loupe-search', 'loupe-search-reindex-rebuild', $message, 'warning' );
 	}
 
 	/**
@@ -1218,8 +1148,11 @@ class WP_Loupe_Indexer {
 					if ( ! empty( $item ) ) {
 						$sanitized[] = $item;
 					}
+				} elseif ( is_int( $item ) || is_float( $item ) ) {
+					// As strings, so the field stays array<string> when other posts store strings.
+					$sanitized[] = (string) $item;
 				}
-				// If it's not a string, we don't include it
+				// Other item types are not included
 			}
 
 			return ! empty( $sanitized ) ? $sanitized : null;
