@@ -134,4 +134,28 @@ class WP_Loupe_Factory_LanguageTest extends TestCase {
 			exec( 'rm -rf ' . escapeshellarg( $path ) );
 		}
 	}
+
+	/**
+	 * Facet values may contain commas and list values are searchable one by one
+	 * (patches/loupe/loupe/facet-and-list-values.patch).
+	 */
+	public function test_facet_and_list_values_are_kept_intact(): void {
+		update_option( 'loupe_search_fields', [ 'post' => [ 'places' => [ 'indexable' => true, 'filterable' => true ] ] ] );
+		$path  = sys_get_temp_dir() . '/loupe-search-list-values-' . uniqid();
+		$loupe = WP_Loupe_Factory::create_loupe_instance_at( 'post', 'no', $path );
+		$loupe->addDocuments( [
+			[ 'id' => 1, 'post_title' => 'Første', 'places' => [ 'Oslo, Norge', '2024' ] ],
+			[ 'id' => 2, 'post_title' => 'Andre', 'places' => [ 'Oslo, Norge' ] ],
+		] );
+
+		try {
+			$result = $loupe->search( SearchParameters::create()->withFacets( [ 'places' ] ) )->toArray();
+			$this->assertEquals( [ 'Oslo, Norge' => 2, '2024' => 1 ], $result[ 'facetDistribution' ][ 'places' ] );
+			$this->assertSame( 1, $loupe->search( SearchParameters::create()->withQuery( '2024' ) )->toArray()[ 'totalHits' ] );
+		} finally {
+			update_option( 'loupe_search_fields', [] );
+			unset( $loupe );
+			exec( 'rm -rf ' . escapeshellarg( $path ) );
+		}
+	}
 }

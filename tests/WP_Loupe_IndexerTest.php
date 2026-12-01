@@ -360,11 +360,12 @@ class WP_Loupe_IndexerTest extends TestCase {
 		$indexer = $this->make_indexer();
 
 		$this->assertSame(
-			[ 'a', 'b' ],
+			[ 'a', 'b', '3' ],
 			$this->invoke( $indexer, 'sanitize_field_value', [ ' a ', 'b', '', 3, null ] ),
-			'non-strings and empty strings are dropped'
+			'empty strings and non-scalars are dropped; numbers become strings'
 		);
-		$this->assertNull( $this->invoke( $indexer, 'sanitize_field_value', [ 3, null ] ) );
+		$this->assertSame( [ '10', '2.5' ], $this->invoke( $indexer, 'sanitize_field_value', [ 10, 2.5, null ] ) );
+		$this->assertNull( $this->invoke( $indexer, 'sanitize_field_value', [ null, [] ] ) );
 	}
 
 	public function test_sanitize_field_value_normalises_geo_points_to_lat_lng_floats() {

@@ -162,19 +162,47 @@ class WP_Loupe_PartitionsTest extends TestCase {
 		$this->assertSame( 1, $engine->count_documents( 'post' ) );
 	}
 
-	public function test_clearing_an_unpartitioned_index_removes_former_partitions(): void {
+	public function test_clearing_an_unpartitioned_index_resets_former_partitions_in_place(): void {
 		$language = [ 1 => 'nb' ];
 		$this->partition_by( $language );
-		$this->make_indexer()->add( 1, $this->post( 1 ), false );
-		$this->assertFileExists( $this->dir . '/post/nb/loupe.db' );
+		$old_partition = WP_Loupe_Factory::create_partition_instance( 'post', 'nb', WP_Loupe_DB::get_instance() );
+		$old_partition->addDocument( [ 'id' => 1, 'post_type' => 'post', 'post_title' => 'old partition' ] );
+		$database_path = $this->dir . '/post/nb/loupe.db';
+		$inode         = fileinode( $database_path );
 
 		unset( $GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_partitions' ] );
 		$GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_language' ] = static fn() => 'fr';
 		$indexer = $this->make_indexer();
 		( new \ReflectionMethod( WP_Loupe_Indexer::class, 'clear_post_type_index' ) )->invoke( $indexer, 'post' );
 
-		$this->assertDirectoryDoesNotExist( $this->dir . '/post/nb' );
+		$this->assertFileExists( $database_path );
+		$this->assertSame( $inode, fileinode( $database_path ) );
+		$this->assertSame( 0, $old_partition->countDocuments() );
 		$this->assertFileExists( $this->dir . '/post/loupe.db' );
+	}
+
+	public function test_clearing_an_index_drops_its_locked_document_schema(): void {
+		update_option( 'loupe_search_fields', [ 'post' => [ 'colour' => [ 'indexable' => true, 'filterable' => true ] ] ] );
+		$GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_language' ] = static fn() => 'fr';
+		$db        = WP_Loupe_DB::get_instance();
+		$indexer   = $this->make_indexer();
+		$loupe_for = new \ReflectionMethod( WP_Loupe_Indexer::class, 'loupe_for' );
+		$loupe_for->invoke( $indexer, 'post' )->addDocument( [ 'id' => 1, 'post_type' => 'post', 'colour' => 'red' ] );
+		$stale_loupe = WP_Loupe_Factory::create_loupe_instance_at( 'post', 'fr', $db->get_db_path( 'post' ) );
+		$database_path = $this->dir . '/post/loupe.db';
+		$inode         = fileinode( $database_path );
+
+		( new \ReflectionMethod( WP_Loupe_Indexer::class, 'clear_post_type_index' ) )->invoke( $indexer, 'post' );
+
+		// Before, the cleared index kept "colour" locked as a string and rejected the array.
+		$this->assertSame( $inode, fileinode( $database_path ) );
+		$stale_loupe->addDocument( [ 'id' => 2, 'post_type' => 'post', 'colour' => [ 'red', 'blue' ] ] );
+		$this->assertFalse( $stale_loupe->needsReindex() );
+		$this->assertSame( 1, $loupe_for->invoke( $indexer, 'post' )->countDocuments() );
+		$this->assertSame(
+			[ 2 ],
+			array_column( $stale_loupe->search( SearchParameters::create()->withQuery( 'blue' ) )->toArray()[ 'hits' ], 'id' )
+		);
 	}
 
 	public function test_each_partition_uses_its_own_language(): void {

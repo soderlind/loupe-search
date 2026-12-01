@@ -5,7 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.7.5] - 2026-12-01
+
+### Fixed
+
+- Facet values that contain a comma (e.g. "Oslo, Norway") are no longer split into separate, truncated values. Patched in the bundled Loupe library (`patches/loupe/loupe/facet-and-list-values.patch`).
+- Searchable list fields (e.g. taxonomy terms or array meta values) holding numbers can now be searched by each number. Loupe joined list values as "0.10.1.2024", which was read as a single number. Numbers in array meta values are now indexed as text instead of being dropped. Existing indexes are rebuilt automatically in the background after the update.
+- A full reindex (settings page, REST, WP-CLI) now rebuilds each unpartitioned index from scratch. Before, the index kept the field types Loupe locked from the first documents, so changing a field's type (e.g. from text to a list) made the reindex fail.
 
 ## [1.7.4] - 2026-11-18
 
