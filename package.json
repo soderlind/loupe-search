@@ -10,7 +10,8 @@
 		"lint": "wp-scripts lint-js ./lib/js/admin.js ./lib/js/insights.js",
 		"format": "wp-scripts format ./lib/js/admin.js ./lib/js/insights.js",
 		"makepot": "wp i18n make-pot . languages/loupe-search.pot --exclude=vendor,node_modules",
-		"makejson": "wp i18n make-json languages --pretty-print"
+		"makejson": "wp i18n make-json languages --pretty-print",
+		"test:acceptance": "playwright test --config tests/acceptance/playwright.config.ts"
 	},
 	"repository": {
 		"type": "git",
@@ -24,6 +25,7 @@
 	},
 	"homepage": "https://github.com/soderlind/loupe-search#readme",
 	"devDependencies": {
+		"@playwright/test": "^1.65.2",
 		"@wordpress/scripts": "^36.1.0",
 		"terser-webpack-plugin": "^5.6.1"
 	},
