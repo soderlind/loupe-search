@@ -4,7 +4,7 @@ Tags: search, full-text search, typo-tolerant, bbpress, SQLite
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 1.7.5
+Stable tag: 1.8.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Donate link: https://paypal.me/PerSoderlind
@@ -177,6 +177,13 @@ Use Settings > Loupe Search > Reindex (batched), or run via WP-CLI:
 
 
 == Changelog ==
+
+= 1.8.0 =
+* Added: `loupe_search_index_error` action, fired when a post cannot be written to the search index.
+* Fixed: Saving a post no longer fails with a fatal error when the post cannot be indexed; the error is logged instead.
+* Fixed: A reindex (settings page, REST, WP-CLI) skips a document that does not match the index schema instead of stopping.
+* Fixed: Out-of-date indexes are rebuilt in the background after an update even when nobody visits the admin (auto-updates, WP-CLI).
+* Tested up to WordPress 7.2.
 
 = 1.7.5 =
 * Fixed: Facet values that contain a comma (e.g. "Oslo, Norway") are no longer split into separate, truncated values.
