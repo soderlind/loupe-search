@@ -97,4 +97,4 @@ Run the suite with `npm run test:acceptance`.
 
 These stay red until the app is fixed. The tests are not weakened.
 
-- **AC-05:** `GET /wp-json/loupe-search/v1/search?q=` returns 200 and lists all posts. `docs/search-api.md` documents a 400 `wp_loupe_missing_query`. A missing `q` and POST `{"q":""}` return 400 as documented.
+- **AC-05:** `GET /wp-json/loupe-search/v1/search?q=` returns 200 and lists all posts. `docs/search-api.md` documents a 400 `wp_loupe_missing_query`. A missing `q` and POST `{"q":""}` return 400 as documented. Fixed in #104; AC-05 passes once that is merged.
