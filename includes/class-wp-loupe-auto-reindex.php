@@ -49,7 +49,8 @@ class WP_Loupe_Auto_Reindex {
 	}
 
 	public function register(): void {
-		add_action( 'admin_init', [ $this, 'maybe_schedule' ] );
+		// Not admin_init: sites updated by auto-updates or WP-CLI may not see an admin visit for a long time.
+		add_action( 'init', [ $this, 'maybe_schedule' ] );
 		add_action( self::HOOK, [ $this, 'run' ] );
 		add_action( 'loupe_search_internal_document_added', [ $this, 'mirror_add' ], 10, 3 );
 		add_action( 'loupe_search_internal_documents_deleted', [ $this, 'mirror_delete' ], 10, 2 );
@@ -57,6 +58,9 @@ class WP_Loupe_Auto_Reindex {
 
 	/**
 	 * Once per plugin version, queue a background rebuild of stale indexes.
+	 *
+	 * Runs on every request, so it only compares versions. Opening the indexes to
+	 * find the stale ones is left to the cron run.
 	 */
 	public function maybe_schedule(): void {
 		$version = $this->get_plugin_version();
@@ -68,12 +72,11 @@ class WP_Loupe_Auto_Reindex {
 		// Search cache keys include the version, so old entries are never read; drop them to free space.
 		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
 
-		$stale = $this->get_stale_post_types( $this->post_types );
-		if ( empty( $stale ) ) {
+		if ( empty( $this->post_types ) ) {
 			return;
 		}
 
-		update_option( self::STATE_OPTION, [ 'post_types' => $stale ], false );
+		update_option( self::STATE_OPTION, [ 'post_types' => $this->post_types ], false );
 		$this->schedule();
 	}
 
