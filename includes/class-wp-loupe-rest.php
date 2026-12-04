@@ -1568,10 +1568,14 @@ class WP_Loupe_REST {
 	 * @return array Response array (later wrapped by rest_ensure_response).
 	 */
 	public function handle_search_request( $request ) {
-		$query     = $request->get_param( 'q' );
+		$query     = trim( (string) $request->get_param( 'q' ) );
 		$post_type = $request->get_param( 'post_type' );
 		$per_page  = $request->get_param( 'per_page' );
 		$page      = $request->get_param( 'page' );
+
+		if ( '' === $query ) {
+			return new \WP_Error( 'wp_loupe_missing_query', __( 'Missing or empty query parameter "q".', 'loupe-search' ), [ 'status' => 400 ] );
+		}
 
 		// No caching layer here on purpose. This route is unauthenticated, so caching every
 		// query/parameter combination would let visitors grow the options table without bound.

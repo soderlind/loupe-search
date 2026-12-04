@@ -153,4 +153,14 @@ class WP_Loupe_REST_SearchTest extends TestCase {
 		$this->assertSame( [ 'post', 'book' ], $scope->getValue( $rest ) );
 		update_option( 'loupe_search_custom_post_types', [] );
 	}
+
+	public function test_get_search_empty_query_returns_error() {
+		$rest = new WP_Loupe_REST();
+		foreach ( [ '', '   ' ] as $q ) {
+			$result = $rest->handle_search_request( $this->makeRequest( [ 'q' => $q, 'post_type' => 'all', 'per_page' => 10, 'page' => 1 ] ) );
+			$this->assertInstanceOf( '\\WP_Error', $result );
+			$this->assertSame( 'wp_loupe_missing_query', $result->get_error_code() );
+			$this->assertSame( 400, $result->get_error_data()[ 'status' ] );
+		}
+	}
 }
