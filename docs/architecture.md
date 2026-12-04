@@ -71,7 +71,7 @@ Not included:
 | REST controller | Route registration in two namespaces, request validation, allowlisting, response shaping | [includes/class-wp-loupe-rest.php](../includes/class-wp-loupe-rest.php) | search engine, schema manager, indexer |
 | Abilities | Registers `loupe-search/search` and `loupe-search/get-post` (plus deprecated aliases) | [includes/class-wp-loupe-abilities.php](../includes/class-wp-loupe-abilities.php) | search engine |
 | Settings screen | Settings → Loupe Search page, option registration and sanitization, admin assets | [includes/class-wp-loupe-settings.php](../includes/class-wp-loupe-settings.php) | factory, REST controller (via admin JS) |
-| Auto reindex | Once per plugin version (on `admin_init`), queues post types whose index reports `needsReindex()` and rebuilds each into a shadow directory in a self-rescheduling WP-Cron event, then swaps it in (see [Flow: background rebuild](#flow-background-rebuild)) | [includes/class-wp-loupe-auto-reindex.php](../includes/class-wp-loupe-auto-reindex.php) | search engine, indexer, factory, DB |
+| Auto reindex | Once per plugin version (on `init`), queues a WP-Cron run that finds post types whose index reports `needsReindex()` and rebuilds each into a shadow directory in a self-rescheduling WP-Cron event, then swaps it in (see [Flow: background rebuild](#flow-background-rebuild)) | [includes/class-wp-loupe-auto-reindex.php](../includes/class-wp-loupe-auto-reindex.php) | search engine, indexer, factory, DB |
 | CLI | `wp loupe-search reindex` | [includes/class-wp-loupe-cli.php](../includes/class-wp-loupe-cli.php) | indexer |
 | Utilities | Post-type resolution, environment checks, debug logging, transient purging | [includes/class-wp-loupe-utils.php](../includes/class-wp-loupe-utils.php) | — |
 
@@ -260,10 +260,12 @@ Failure behavior:
 ## Flow: background rebuild
 
 Trigger: the `loupe_search_auto_reindex` cron event, queued by
-`WP_Loupe_Auto_Reindex::maybe_schedule()` on the first `admin_init` after a
-plugin update when an index reports `needsReindex()` (new bundled Loupe version
-or changed language). State lives in the `loupe_search_auto_reindex_state`
-option (`queue`, `post_type`, `after`).
+`WP_Loupe_Auto_Reindex::maybe_schedule()` on the first `init` after a plugin
+update (front end, admin, REST or WP-CLI). That check only compares versions;
+the first cron run then queues the post types whose index reports
+`needsReindex()` (new bundled Loupe version or changed language). State lives
+in the `loupe_search_auto_reindex_state` option (`post_types`, `queue`,
+`post_type`, `after`).
 
 1. `run()` takes the next post type, deletes any leftover `<post_type>.rebuild`
    directory, and opens a shadow Loupe instance there with

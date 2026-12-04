@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Saving a post no longer fails with a fatal error when the post cannot be written to the search index (e.g. a field changed type since the index was built). The error is logged and the new `loupe_search_index_error` action fires.
 - A reindex (settings page, REST, WP-CLI) no longer stops on a document that does not match the index schema. Only that document is skipped; the rest of the batch is indexed.
+- Out-of-date indexes are rebuilt in the background after an update even when nobody visits the admin, e.g. on sites updated by auto-updates or WP-CLI. Before, the rebuild waited for the first admin page load. The check on each request only compares versions; the indexes are inspected in the WP-Cron run.
 
 ## [1.7.5] - 2026-12-01
 

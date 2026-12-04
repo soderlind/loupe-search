@@ -53,31 +53,40 @@ namespace Soderlind\Plugin\LoupeSearch\Tests {
 			return $engine;
 		}
 
-		public function test_queues_only_stale_post_types_once_per_version(): void {
-			$auto = new WP_Loupe_Auto_Reindex(
-				$this->engine( [ 'post' => 'index_needs_reindex', 'page' => null, 'product' => 'index_missing' ] ),
-				[ 'post', 'page', 'product' ],
-				'1.5.3'
-			);
+		public function test_queues_every_post_type_once_per_version_without_opening_indexes(): void {
+			$engine = $this->createMock( WP_Loupe_Search_Engine::class );
+			// Runs on every request: finding the stale indexes is left to the cron run.
+			$engine->expects( $this->never() )->method( 'is_index_ready' );
+			$auto = new WP_Loupe_Auto_Reindex( $engine, [ 'post', 'page' ], '1.5.3' );
 
 			$auto->maybe_schedule();
 
-			$this->assertSame( [ 'post_types' => [ 'post' ] ], get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
+			$this->assertSame( [ 'post_types' => [ 'post', 'page' ] ], get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
 			$this->assertNotFalse( wp_next_scheduled( WP_Loupe_Auto_Reindex::HOOK ) );
 			$this->assertSame( '1.5.3', get_option( WP_Loupe_Auto_Reindex::VERSION_OPTION ) );
 
-			// Same version: no new check.
+			// Same version: nothing is queued again.
 			delete_option( WP_Loupe_Auto_Reindex::STATE_OPTION );
 			$auto->maybe_schedule();
 			$this->assertFalse( get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
 		}
 
-		public function test_nothing_is_queued_when_no_index_is_stale(): void {
-			$auto = new WP_Loupe_Auto_Reindex( $this->engine( [ 'post' => 'index_missing' ] ), [ 'post' ], '1.5.3' );
+		public function test_nothing_is_queued_without_indexed_post_types(): void {
+			$auto = new WP_Loupe_Auto_Reindex( $this->engine( [] ), [], '1.5.3' );
 			$auto->maybe_schedule();
 
 			$this->assertFalse( get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
 			$this->assertFalse( wp_next_scheduled( WP_Loupe_Auto_Reindex::HOOK ) );
+		}
+
+		public function test_version_check_runs_on_every_request_not_only_in_the_admin(): void {
+			$GLOBALS[ 'wp_loupe_test_hooks' ] = [];
+			$auto = new WP_Loupe_Auto_Reindex( $this->engine( [] ), [ 'post' ], '1.5.3' );
+
+			$auto->register();
+
+			$this->assertSame( [ $auto, 'maybe_schedule' ], $GLOBALS[ 'wp_loupe_test_hooks' ][ 'init' ][ 0 ][ 0 ] ?? null );
+			$this->assertArrayNotHasKey( 'admin_init', $GLOBALS[ 'wp_loupe_test_hooks' ] );
 		}
 
 		private const PT = 'auto_reindex_test';
