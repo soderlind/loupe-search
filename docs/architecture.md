@@ -317,9 +317,16 @@ unchanged.
   `vendor-prefixed/` (namespace `Soderlind\Plugin\LoupeSearch\Vendor\`) by
   [bin/strauss.sh](../bin/strauss.sh) at build time. Before scoping, it applies
   `patches/<vendor>/<package>/*.patch`; it skips a patch already in the package
-  and fails the build when one no longer applies. Currently
+  and fails the build when one no longer applies. One patch per fix, so each can
+  be removed when its upstream fix is released:
   [stem-query-terms.patch](../patches/loupe/loupe/stem-query-terms.patch) stems
-  query terms (loupe-php/loupe#384).
+  query terms (loupe-php/loupe#384),
+  [facet-commas.patch](../patches/loupe/loupe/facet-commas.patch) keeps facet
+  values with commas intact (loupe-php/loupe#387),
+  [list-values.patch](../patches/loupe/loupe/list-values.patch) makes numbers in
+  list values searchable (loupe-php/loupe#391), and
+  [reset-index.patch](../patches/loupe/loupe/reset-index.patch) adds
+  `Loupe::reset()`, used by a full reindex to drop the locked document schema.
 - **Persistence boundary.** Index data lives in SQLite files outside MySQL and
   is accessed only through `Loupe\Loupe\Loupe`, except for two deliberate `PDO`
   escapes: `ensure_required_columns()` in the indexer and the version probe in

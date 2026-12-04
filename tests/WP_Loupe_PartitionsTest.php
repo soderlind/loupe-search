@@ -181,6 +181,9 @@ class WP_Loupe_PartitionsTest extends TestCase {
 		$this->assertFileExists( $this->dir . '/post/loupe.db' );
 	}
 
+	/**
+	 * Loupe::reset() clears the locked document schema (patches/loupe/loupe/reset-index.patch).
+	 */
 	public function test_clearing_an_index_drops_its_locked_document_schema(): void {
 		update_option( 'loupe_search_fields', [ 'post' => [ 'colour' => [ 'indexable' => true, 'filterable' => true ] ] ] );
 		$GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_language' ] = static fn() => 'fr';
