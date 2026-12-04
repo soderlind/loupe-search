@@ -134,20 +134,80 @@ class WP_Loupe_Indexer {
 
 		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
 
-		$partition = WP_Loupe_Partitions::for_post( $post );
-		// Opening the index first saves the default field configuration of a new
-		// post type, which prepare_document() relies on.
-		$loupe    = $this->loupe_for( $post->post_type, $partition );
-		$document = $this->prepare_document( $post );
-		// Lets a background rebuild mirror the change into its shadow index.
-		do_action( 'loupe_search_internal_document_added', $post->post_type, $document, $partition );
-		// The post may have moved partition (e.g. its language changed): drop it from the others.
-		foreach ( WP_Loupe_Partitions::all( $post->post_type ) as $other ) {
-			if ( $other !== $partition ) {
-				$this->delete_from( $this->loupe_for( $post->post_type, $other ), [ $post_id ] );
+		// Indexing runs inside the post save; a failing index must never abort the save.
+		try {
+			$partition = WP_Loupe_Partitions::for_post( $post );
+			// Opening the index first saves the default field configuration of a new
+			// post type, which prepare_document() relies on.
+			$loupe    = $this->loupe_for( $post->post_type, $partition );
+			$document = $this->prepare_document( $post );
+			// Lets a background rebuild mirror the change into its shadow index.
+			do_action( 'loupe_search_internal_document_added', $post->post_type, $document, $partition );
+			// The post may have moved partition (e.g. its language changed): drop it from the others.
+			foreach ( WP_Loupe_Partitions::all( $post->post_type ) as $other ) {
+				if ( $other !== $partition ) {
+					$this->delete_from( $this->loupe_for( $post->post_type, $other ), [ $post_id ] );
+				}
+			}
+			$loupe->addDocument( $document );
+		} catch ( \Throwable $e ) {
+			$this->report_index_error( $e, $post->post_type, [ $post_id ] );
+		}
+	}
+
+	/**
+	 * Log a document that could not be indexed and let integrations react.
+	 *
+	 * @param \Throwable $error     The failure.
+	 * @param string     $post_type Post type being indexed.
+	 * @param int[]      $post_ids  Posts affected.
+	 */
+	private function report_index_error( \Throwable $error, string $post_type, array $post_ids ): void {
+		WP_Loupe_Utils::debug_log(
+			sprintf( 'Could not index %s post(s) %s: %s', $post_type, implode( ', ', $post_ids ), $error->getMessage() )
+		);
+		/**
+		 * Fires when posts could not be written to the Loupe index.
+		 *
+		 * @param \Throwable $error     The failure.
+		 * @param string     $post_type Post type being indexed.
+		 * @param int[]      $post_ids  Posts affected.
+		 */
+		do_action( 'loupe_search_index_error', $error, $post_type, $post_ids );
+	}
+
+	/**
+	 * Add documents in one batch, falling back to one at a time when a document is invalid.
+	 *
+	 * Loupe validates the whole batch before writing, so one document that does not
+	 * match the index schema would otherwise drop every post in the batch.
+	 *
+	 * @param object $loupe     Loupe instance.
+	 * @param string $post_type Post type being indexed.
+	 * @param array  $documents Documents to add.
+	 * @return array<int,mixed> IDs of the documents that were added.
+	 */
+	private function add_documents_skipping_invalid( $loupe, string $post_type, array $documents ): array {
+		try {
+			$loupe->addDocuments( $documents );
+			return array_column( $documents, 'id' );
+		} catch ( \Soderlind\Plugin\LoupeSearch\Vendor\Loupe\Loupe\Exception\InvalidDocumentException $e ) {
+			if ( 1 === count( $documents ) ) {
+				$this->report_index_error( $e, $post_type, array_column( $documents, 'id' ) );
+				return [];
 			}
 		}
-		$loupe->addDocument( $document );
+
+		$added = [];
+		foreach ( $documents as $document ) {
+			try {
+				$loupe->addDocument( $document );
+				$added[] = $document[ 'id' ];
+			} catch ( \Soderlind\Plugin\LoupeSearch\Vendor\Loupe\Loupe\Exception\InvalidDocumentException $e ) {
+				$this->report_index_error( $e, $post_type, [ $document[ 'id' ] ] );
+			}
+		}
+		return $added;
 	}
 
 	/**
@@ -444,8 +504,7 @@ class WP_Loupe_Indexer {
 				$loupe = $target ?? $this->loupe_for( $post_type, $partition );
 			}
 			if ( null !== $loupe ) {
-				$loupe->addDocuments( $documents );
-				$written[ $partition ] = [ $loupe, array_column( $documents, 'id' ) ];
+				$written[ $partition ] = [ $loupe, $this->add_documents_skipping_invalid( $loupe, $post_type, $documents ) ];
 			}
 		}
 

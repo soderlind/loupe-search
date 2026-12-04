@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Saving a post no longer fails with a fatal error when the post cannot be written to the search index (e.g. a field changed type since the index was built). The error is logged and the new `loupe_search_index_error` action fires.
+- A reindex (settings page, REST, WP-CLI) no longer stops on a document that does not match the index schema. Only that document is skipped; the rest of the batch is indexed.
+
 ## [1.7.5] - 2026-12-01
 
 ### Fixed

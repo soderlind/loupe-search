@@ -20,6 +20,7 @@ insights counts, plus one action, `loupe_search_searched`. The
    - [`loupe_search_db_path`](#loupe_search_db_path)
    - [`loupe_search_language`](#loupe_search_language)
    - [`loupe_search_stop_words`](#loupe_search_stop_words)
+   - [`loupe_search_index_error`](#loupe_search_index_error-action) (action)
 4. [Index partitions](#index-partitions)
    - [`loupe_search_partitions`](#loupe_search_partitions)
    - [`loupe_search_post_partition`](#loupe_search_post_partition)
@@ -99,6 +100,8 @@ register them at load time (not inside an `init` callback that runs late).
 | `loupe_search_settings_tabs` | `array $tabs` | Add a tab to Settings → Loupe Search |
 
 Action: `loupe_search_searched` (`string $query`, `int $total_hits`, `string $source`) fires after a visitor search, before the Search insights checks — see [Search insights](#search-insights).
+
+Action: `loupe_search_index_error` (`Throwable $error`, `string $post_type`, `int[] $post_ids`) fires when posts could not be written to the index — see [`loupe_search_index_error`](#loupe_search_index_error-action).
 
 ## Indexing scope
 
@@ -260,6 +263,22 @@ add_filter( 'loupe_search_stop_words', function ( array $words, array $languages
 
 Return an empty array to turn stop words off. The list is part of the index
 configuration, so reindex after changing it.
+
+### `loupe_search_index_error` (action)
+
+Since 1.7.6. Fires when posts could not be written to the index, for example
+when a field changed type (text to list) since the index was built. Indexing a
+saved post never aborts the save. A reindex skips only the documents that do
+not match the index schema; other errors still stop it. With `WP_DEBUG` on, the
+error is also written to the debug log.
+
+```php
+add_action( 'loupe_search_index_error', function ( Throwable $error, string $post_type, array $post_ids ): void {
+	error_log( sprintf( 'Loupe could not index %s %s: %s', $post_type, implode( ',', $post_ids ), $error->getMessage() ) );
+}, 10, 3 );
+```
+
+A full reindex usually fixes schema errors.
 
 ## Index partitions
 

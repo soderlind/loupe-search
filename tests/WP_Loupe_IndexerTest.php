@@ -225,6 +225,61 @@ class WP_Loupe_IndexerTest extends TestCase {
 		$this->assertSame( [], $loupe->deleted, 'posts of an unindexed type are never touched' );
 	}
 
+	public function test_add_does_not_abort_the_post_save_when_indexing_fails() {
+		$indexer = $this->make_indexer( [ 'post' ] );
+		$loupe   = new class {
+			public function addDocument( $doc ) {
+				throw new \RuntimeException( 'index is broken' );
+			}
+		};
+		$this->inject_loupe( $indexer, 'post', $loupe );
+		$GLOBALS[ 'wp_loupe_test_actions' ] = [];
+
+		$indexer->add( 24, new \WP_Post( [ 'ID' => 24, 'post_type' => 'post' ] ), true );
+
+		$errors = array_values( array_filter( $GLOBALS[ 'wp_loupe_test_actions' ], static fn ( $a ) => 'loupe_search_index_error' === $a[ 0 ] ) );
+		$this->assertCount( 1, $errors );
+		$this->assertSame( 'index is broken', $errors[ 0 ][ 1 ]->getMessage() );
+		$this->assertSame( [ 'post', [ 24 ] ], [ $errors[ 0 ][ 2 ], $errors[ 0 ][ 3 ] ] );
+	}
+
+	public function test_bulk_indexing_skips_only_the_documents_that_do_not_match_the_schema() {
+		$indexer = $this->make_indexer( [ 'post' ] );
+		$loupe   = new class {
+			public array $added = [];
+			private function check( $doc ) {
+				if ( 32 === $doc[ 'id' ] ) {
+					throw new \Soderlind\Plugin\LoupeSearch\Vendor\Loupe\Loupe\Exception\InvalidDocumentException( 'does not match schema' );
+				}
+			}
+			public function addDocuments( array $docs ) {
+				array_map( [ $this, 'check' ], $docs );
+				$this->added = array_merge( $this->added, array_column( $docs, 'id' ) );
+			}
+			public function addDocument( $doc ) {
+				$this->check( $doc );
+				$this->added[] = $doc[ 'id' ];
+			}
+		};
+		$posts = array_map( static fn ( $id ) => new \WP_Post( [ 'ID' => $id, 'post_type' => 'post' ] ), [ 31, 32, 33 ] );
+
+		$this->invoke( $indexer, 'add_posts_to_index', $loupe, 'post', $posts );
+
+		$this->assertSame( [ 31, 33 ], $loupe->added );
+	}
+
+	public function test_bulk_indexing_rethrows_errors_other_than_invalid_documents() {
+		$indexer = $this->make_indexer( [ 'post' ] );
+		$loupe   = new class {
+			public function addDocuments( array $docs ) {
+				throw new \RuntimeException( 'disk full' );
+			}
+		};
+
+		$this->expectExceptionMessage( 'disk full' );
+		$this->invoke( $indexer, 'add_posts_to_index', $loupe, 'post', [ new \WP_Post( [ 'ID' => 41, 'post_type' => 'post' ] ) ] );
+	}
+
 	// ----------------------------------------------------------------- term reindex
 
 	public function test_reindex_term_reindexes_posts_attached_to_the_term() {
