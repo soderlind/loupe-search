@@ -13,3 +13,8 @@ state_set.bin
 
 # Playwright MCP browser logs and snapshots.
 .playwright-mcp/
+
+# Playwright acceptance suite: auth state, secrets and run output.
+tests/acceptance/.auth/
+test-results/
+playwright-report/
