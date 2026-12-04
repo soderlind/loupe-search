@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Tested up to WordPress 7.2.
+
 ### Fixed
 
 - Saving a post no longer fails with a fatal error when the post cannot be written to the search index (e.g. a field changed type since the index was built). The error is logged and the new `loupe_search_index_error` action fires.
