@@ -1,83 +1,13 @@
-Keep facet values and list values intact.
+Add Loupe::reset() to empty an index and forget its document schema.
 
-- Facet values are joined with GROUP_CONCAT's default "," separator and split
-  on ",", so a value such as "Oslo, Norway" is reported as " Norway" (and
-  "Oslo" is lost). Join and split with the ASCII unit separator instead.
-- convertToString() joins list values as "0.10.1.2024", which the tokenizer
-  reads as one number, so the individual numbers are not searchable. Join
-  values with spaces and omit list indexes.
+deleteAllDocuments() keeps the document schema Loupe locked from the first
+documents, so after a field changes type (e.g. text to list) a full reindex
+fails with "does not match schema". reset() deletes all documents, clears the
+schema and rotates the index UID. Other Loupe instances on the same index
+notice the new UID and reload their cached schema and state.
 
-Not fixed upstream as of loupe/loupe 1.1.7 / main.
-Upstream: https://github.com/loupe-php/loupe/issues/386
-          https://github.com/loupe-php/loupe/pull/387
-Remove this patch once a release containing the fix is bundled.
-
-diff --git a/src/Internal/Engine.php b/src/Internal/Engine.php
---- a/src/Internal/Engine.php
-+++ b/src/Internal/Engine.php
-@@ -44,6 +44,6 @@
- class Engine
- {
--    public const VERSION = '0.13.4'; // Increase this whenever a re-index of all documents is needed
-+    public const VERSION = '0.13.5'; // Increase this whenever a re-index of all documents is needed
- 
-     private const SQLITE_FUNCTION_CACHE_MAX_ENTRIES = 100000;
- 
-diff --git a/src/Internal/LoupeTypes.php b/src/Internal/LoupeTypes.php
---- a/src/Internal/LoupeTypes.php
-+++ b/src/Internal/LoupeTypes.php
-@@ -100,7 +100,9 @@
-         }
- 
-         if (\is_array($attributeValue)) {
--            if (array_is_list($attributeValue)) {
-+            $isList = array_is_list($attributeValue);
-+
-+            if ($isList) {
-                 sort($attributeValue);
-             } else {
-                 ksort($attributeValue);
-@@ -108,14 +110,16 @@
- 
-             $strings = [];
- 
-+            // Separate values with spaces (not dots) and omit list indexes, so that e.g. ['10', '2024'] is tokenized
-+            // as "10" and "2024" instead of the single number "0.10.1.2024".
-             foreach ($attributeValue as $k => $v) {
-                 $recursive = self::convertToString($v);
-                 if ('' !== $recursive) {
--                    $strings[] = $k.'.'.self::convertToString($v);
-+                    $strings[] = $isList ? $recursive : $k.' '.$recursive;
-                 }
-             }
- 
--            return implode('.', $strings);
-+            return implode(' ', $strings);
-         }
- 
-         // Ignore objects
-diff --git a/src/Internal/Search/Searcher.php b/src/Internal/Search/Searcher.php
---- a/src/Internal/Search/Searcher.php
-+++ b/src/Internal/Search/Searcher.php
-@@ -606,7 +606,7 @@
-     private function addFacetCte(string $cteName, QueryBuilder $qb): void
-     {
-         $this->addCTE(new Cte($cteName, ['facet_group', 'facet_value'], $qb));
--        $this->queryBuilder->addSelect(\sprintf("(SELECT GROUP_CONCAT(facet_group || ':' || facet_value) FROM %s) AS %s", $cteName, $cteName));
-+        $this->queryBuilder->addSelect(\sprintf("(SELECT GROUP_CONCAT(facet_group || ':' || facet_value, char(31)) FROM %s) AS %s", $cteName, $cteName));
-     }
- 
-     private function createFacetQueryBuilder(string $attribute, string $facetAlias, SearchParameters $searchParameters): QueryBuilder
-@@ -704,7 +704,8 @@
-                     continue;
-                 }
- 
--                $items = explode(',', $value);
-+                // Facet values may contain commas, so they are joined with the ASCII unit separator instead.
-+                $items = explode("\x1F", $value);
- 
-                 foreach ($items as $item) {
-                     $pos = strrpos($item, ':');
+Used by WP_Loupe_Indexer::clear_post_type_index(). Local addition, not
+proposed upstream yet.
 
 diff --git a/src/Internal/Engine.php b/src/Internal/Engine.php
 index aa895f5..50e1406 100644

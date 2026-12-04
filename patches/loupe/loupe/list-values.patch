@@ -1,0 +1,56 @@
+Make numbers in searchable list values searchable.
+
+convertToString() joins list values as "0.10.1.2024", which the tokenizer
+reads as one number, so the individual numbers are not searchable. Join
+values with spaces and omit list indexes. Bumps Engine::VERSION so existing
+indexes are rebuilt.
+
+Not fixed upstream as of loupe/loupe 1.1.7 / main.
+Upstream: https://github.com/loupe-php/loupe/issues/386
+          https://github.com/loupe-php/loupe/pull/391
+Remove this patch once a release containing the fix is bundled.
+
+diff --git a/src/Internal/Engine.php b/src/Internal/Engine.php
+--- a/src/Internal/Engine.php
++++ b/src/Internal/Engine.php
+@@ -44,6 +44,6 @@
+ class Engine
+ {
+-    public const VERSION = '0.13.4'; // Increase this whenever a re-index of all documents is needed
++    public const VERSION = '0.13.5'; // Increase this whenever a re-index of all documents is needed
+ 
+     private const SQLITE_FUNCTION_CACHE_MAX_ENTRIES = 100000;
+ 
+diff --git a/src/Internal/LoupeTypes.php b/src/Internal/LoupeTypes.php
+--- a/src/Internal/LoupeTypes.php
++++ b/src/Internal/LoupeTypes.php
+@@ -100,7 +100,9 @@
+         }
+ 
+         if (\is_array($attributeValue)) {
+-            if (array_is_list($attributeValue)) {
++            $isList = array_is_list($attributeValue);
++
++            if ($isList) {
+                 sort($attributeValue);
+             } else {
+                 ksort($attributeValue);
+@@ -108,14 +110,16 @@
+ 
+             $strings = [];
+ 
++            // Separate values with spaces (not dots) and omit list indexes, so that e.g. ['10', '2024'] is tokenized
++            // as "10" and "2024" instead of the single number "0.10.1.2024".
+             foreach ($attributeValue as $k => $v) {
+                 $recursive = self::convertToString($v);
+                 if ('' !== $recursive) {
+-                    $strings[] = $k.'.'.self::convertToString($v);
++                    $strings[] = $isList ? $recursive : $k.' '.$recursive;
+                 }
+             }
+ 
+-            return implode('.', $strings);
++            return implode(' ', $strings);
+         }
+ 
+         // Ignore objects
