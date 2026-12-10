@@ -4,7 +4,7 @@ Tags: search, full-text search, typo-tolerant, bbpress, SQLite
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 1.8.1
+Stable tag: 1.8.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Donate link: https://paypal.me/PerSoderlind
@@ -177,6 +177,9 @@ Use Settings > Loupe Search > Reindex (batched), or run via WP-CLI:
 
 
 == Changelog ==
+
+= 1.8.2 =
+* Changed: Updated the bundled Loupe search library to 1.1.9.
 
 = 1.8.1 =
 * Fixed: `GET /wp-json/loupe-search/v1/search` with an empty or blank `q` now returns 400 `wp_loupe_missing_query`, as documented. Before, it returned 200 and listed every post.

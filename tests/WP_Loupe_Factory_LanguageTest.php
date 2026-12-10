@@ -136,7 +136,7 @@ class WP_Loupe_Factory_LanguageTest extends TestCase {
 	}
 
 	/**
-	 * Facet values may contain commas (patches/loupe/loupe/facet-commas.patch).
+	 * Facet values may contain commas (fixed upstream in loupe/loupe 1.1.9).
 	 */
 	public function test_facet_values_with_commas_are_kept_intact(): void {
 		$this->with_places_index( function ( $loupe ): void {
@@ -146,7 +146,7 @@ class WP_Loupe_Factory_LanguageTest extends TestCase {
 	}
 
 	/**
-	 * Numbers in list values are searchable one by one (patches/loupe/loupe/list-values.patch).
+	 * Numbers in list values are searchable one by one (fixed upstream in loupe/loupe 1.1.8).
 	 */
 	public function test_numbers_in_list_values_are_searchable(): void {
 		$this->with_places_index( function ( $loupe ): void {

@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e0dd9b2d4ce68931503aa1b2cf90c341",
+    "content-hash": "799b81200c3a835388026af25bdbc9dd",
     "packages": [
         {
             "name": "doctrine/dbal",
-            "version": "4.5.1",
+            "version": "4.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/doctrine/dbal.git",
-                "reference": "b2815456989aa41964ee66d7ab47b7885264acf3"
+                "reference": "1b56fbfb22704712786fea81ff4bb156fcc6427e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/doctrine/dbal/zipball/b2815456989aa41964ee66d7ab47b7885264acf3",
-                "reference": "b2815456989aa41964ee66d7ab47b7885264acf3",
+                "url": "https://api.github.com/repos/doctrine/dbal/zipball/1b56fbfb22704712786fea81ff4bb156fcc6427e",
+                "reference": "1b56fbfb22704712786fea81ff4bb156fcc6427e",
                 "shasum": ""
             },
             "require": {
@@ -37,7 +37,8 @@
                 "slevomat/coding-standard": "8.31.1",
                 "squizlabs/php_codesniffer": "4.0.4",
                 "symfony/cache": "^6.3.8|^7.0|^8.0",
-                "symfony/console": "^5.4|^6.3|^7.0|^8.0"
+                "symfony/console": "^5.4|^6.3|^7.0|^8.0",
+                "symfony/service-contracts": "^2.2 || ^3.0"
             },
             "suggest": {
                 "symfony/console": "For helpful console commands such as SQL execution and import of files."
@@ -94,7 +95,7 @@
             ],
             "support": {
                 "issues": "https://github.com/doctrine/dbal/issues",
-                "source": "https://github.com/doctrine/dbal/tree/4.5.1"
+                "source": "https://github.com/doctrine/dbal/tree/4.6.0"
             },
             "funding": [
                 {
@@ -110,8 +111,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-10T09:21:59+00:00",
-            "published-time": "2026-11-10T09:33:50+00:00"
+            "time": "2026-11-14T18:08:09+00:00",
+            "published-time": "2026-11-14T18:18:19+00:00"
         },
         {
             "name": "doctrine/deprecations",
@@ -295,16 +296,16 @@
         },
         {
             "name": "loupe/loupe",
-            "version": "1.1.7",
+            "version": "1.1.9",
             "source": {
                 "type": "git",
                 "url": "https://github.com/loupe-php/loupe.git",
-                "reference": "c59ecc9d5ce5ac4aed53d65bc6b966919ca4d702"
+                "reference": "c3694fb0dc43a59ef6eae84111b1245883a257cd"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/loupe-php/loupe/zipball/c59ecc9d5ce5ac4aed53d65bc6b966919ca4d702",
-                "reference": "c59ecc9d5ce5ac4aed53d65bc6b966919ca4d702",
+                "url": "https://api.github.com/repos/loupe-php/loupe/zipball/c3694fb0dc43a59ef6eae84111b1245883a257cd",
+                "reference": "c3694fb0dc43a59ef6eae84111b1245883a257cd",
                 "shasum": ""
             },
             "require": {
@@ -314,7 +315,7 @@
                 "ext-pdo": "*",
                 "ext-pdo_sqlite": "*",
                 "lib-pdo_sqlite-sqlite": ">= 3.35.0",
-                "loupe/matcher": "^0.4",
+                "loupe/matcher": "^0.4.3",
                 "mjaschen/phpgeo": "^5.0 || ^6.0",
                 "nitotm/efficient-language-detector": "^3.1",
                 "php": "^8.1",
@@ -350,7 +351,7 @@
             "description": "A full text search engine with tokenization, stemming, typo tolerance, filters and geo support based on only PHP and SQLite",
             "support": {
                 "issues": "https://github.com/loupe-php/loupe/issues",
-                "source": "https://github.com/loupe-php/loupe/tree/1.1.7"
+                "source": "https://github.com/loupe-php/loupe/tree/1.1.9"
             },
             "funding": [
                 {
@@ -358,28 +359,28 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-13T13:34:55+00:00",
-            "published-time": "2026-11-13T13:35:29+00:00"
+            "time": "2026-12-10T11:47:13+00:00",
+            "published-time": "2026-12-10T11:48:31+00:00"
         },
         {
             "name": "loupe/matcher",
-            "version": "0.4.1",
+            "version": "0.4.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/loupe-php/matcher.git",
-                "reference": "68a2e6b7b3667a601f50bd0185bb00e1bdef7b04"
+                "reference": "2080e24ed45649fc78378ab10b64947a05fcd298"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/loupe-php/matcher/zipball/68a2e6b7b3667a601f50bd0185bb00e1bdef7b04",
-                "reference": "68a2e6b7b3667a601f50bd0185bb00e1bdef7b04",
+                "url": "https://api.github.com/repos/loupe-php/matcher/zipball/2080e24ed45649fc78378ab10b64947a05fcd298",
+                "reference": "2080e24ed45649fc78378ab10b64947a05fcd298",
                 "shasum": ""
             },
             "require": {
                 "ext-intl": "*",
                 "ext-mbstring": "*",
                 "php": "^8.1",
-                "toflar/fast-set": "^1.0"
+                "toflar/fast-set": "^1.1"
             },
             "require-dev": {
                 "ext-zlib": "*",
@@ -423,7 +424,7 @@
             ],
             "support": {
                 "issues": "https://github.com/loupe-php/matcher/issues",
-                "source": "https://github.com/loupe-php/matcher/tree/0.4.1"
+                "source": "https://github.com/loupe-php/matcher/tree/0.4.3"
             },
             "funding": [
                 {
@@ -431,30 +432,30 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-10-12T08:34:55+00:00",
-            "published-time": "2026-10-12T08:35:33+00:00"
+            "time": "2026-12-07T14:22:24+00:00",
+            "published-time": "2026-12-07T14:23:04+00:00"
         },
         {
             "name": "mjaschen/phpgeo",
-            "version": "6.0.4",
+            "version": "6.0.5",
             "source": {
                 "type": "git",
                 "url": "https://github.com/mjaschen/phpgeo.git",
-                "reference": "b3ef05a4948d73f8a9f5e7e44899223850c8f49a"
+                "reference": "2ad586fdcecc33ab879268fc691f1802d8c1cb05"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/mjaschen/phpgeo/zipball/b3ef05a4948d73f8a9f5e7e44899223850c8f49a",
-                "reference": "b3ef05a4948d73f8a9f5e7e44899223850c8f49a",
+                "url": "https://api.github.com/repos/mjaschen/phpgeo/zipball/2ad586fdcecc33ab879268fc691f1802d8c1cb05",
+                "reference": "2ad586fdcecc33ab879268fc691f1802d8c1cb05",
                 "shasum": ""
             },
             "require": {
                 "php": "^8.2"
             },
             "require-dev": {
-                "phpstan/phpstan": "^2.0",
-                "phpunit/phpunit": "^11.0",
-                "squizlabs/php_codesniffer": "^3.7"
+                "phpstan/phpstan": "^2.3.6",
+                "phpunit/phpunit": "^11.5.58",
+                "squizlabs/php_codesniffer": "^4.0.4"
             },
             "type": "library",
             "autoload": {
@@ -503,7 +504,7 @@
                 "docs": "https://phpgeo.marcusjaschen.de/Installation.html",
                 "email": "mjaschen@gmail.com",
                 "issues": "https://github.com/mjaschen/phpgeo/issues",
-                "source": "https://github.com/mjaschen/phpgeo/tree/6.0.4"
+                "source": "https://github.com/mjaschen/phpgeo/tree/6.0.5"
             },
             "funding": [
                 {
@@ -515,8 +516,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-08-06T05:32:13+00:00",
-            "published-time": "2026-08-06T05:32:37+00:00"
+            "time": "2026-11-27T09:15:31+00:00",
+            "published-time": "2026-11-27T09:17:42+00:00"
         },
         {
             "name": "nitotm/efficient-language-detector",
@@ -764,16 +765,16 @@
         },
         {
             "name": "symfony/polyfill-mbstring",
-            "version": "v1.43.3",
+            "version": "v1.44.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/polyfill-mbstring.git",
-                "reference": "122889ed24dc000165bcbfd77ec412f15cbdfc6a"
+                "reference": "405fab322b57b5de45db8af1b1ef00d2190c8637"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/polyfill-mbstring/zipball/122889ed24dc000165bcbfd77ec412f15cbdfc6a",
-                "reference": "122889ed24dc000165bcbfd77ec412f15cbdfc6a",
+                "url": "https://api.github.com/repos/symfony/polyfill-mbstring/zipball/405fab322b57b5de45db8af1b1ef00d2190c8637",
+                "reference": "405fab322b57b5de45db8af1b1ef00d2190c8637",
                 "shasum": ""
             },
             "require": {
@@ -825,7 +826,7 @@
                 "shim"
             ],
             "support": {
-                "source": "https://github.com/symfony/polyfill-mbstring/tree/v1.43.3"
+                "source": "https://github.com/symfony/polyfill-mbstring/tree/v1.44.1"
             },
             "funding": [
                 {
@@ -845,21 +846,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-28T09:35:49+00:00",
-            "published-time": "2026-10-28T10:07:45+00:00"
+            "time": "2026-12-05T12:29:41+00:00",
+            "published-time": "2026-12-05T15:40:28+00:00"
         },
         {
             "name": "toflar/fast-set",
-            "version": "1.0.1",
+            "version": "1.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Toflar/FastSet.git",
-                "reference": "e869a114f277ada274f9a8971eb05020e5ee94d8"
+                "reference": "1b5119568b4cd78473d293369d10e3691741a66e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Toflar/FastSet/zipball/e869a114f277ada274f9a8971eb05020e5ee94d8",
-                "reference": "e869a114f277ada274f9a8971eb05020e5ee94d8",
+                "url": "https://api.github.com/repos/Toflar/FastSet/zipball/1b5119568b4cd78473d293369d10e3691741a66e",
+                "reference": "1b5119568b4cd78473d293369d10e3691741a66e",
                 "shasum": ""
             },
             "require": {
@@ -867,7 +868,7 @@
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5 || ^11.0 || ^12.5",
-                "terminal42/contao-build-tools": "@dev"
+                "terminal42/code-quality-tools": "@dev"
             },
             "type": "library",
             "autoload": {
@@ -897,10 +898,10 @@
             ],
             "support": {
                 "issues": "https://github.com/Toflar/FastSet/issues",
-                "source": "https://github.com/Toflar/FastSet/tree/1.0.1"
+                "source": "https://github.com/Toflar/FastSet/tree/1.1.0"
             },
-            "time": "2026-06-02T13:14:21+00:00",
-            "published-time": "2026-06-02T13:14:43+00:00"
+            "time": "2026-12-07T10:29:41+00:00",
+            "published-time": "2026-12-07T10:30:06+00:00"
         },
         {
             "name": "toflar/state-set-index",

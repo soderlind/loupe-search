@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.2] - 2026-12-10
+
+### Changed
+
+- Updated the bundled Loupe library from 1.1.7 to 1.1.9 (with loupe/matcher 0.4.3 and doctrine/dbal 4.6.0). Loupe now ships the facet comma and list value fixes ([loupe-php/loupe#387](https://github.com/loupe-php/loupe/pull/387), [loupe-php/loupe#391](https://github.com/loupe-php/loupe/pull/391)), so their local patches are removed. `reset-index.patch` is rebased onto 1.1.9.
+- `bin/strauss.sh` applies patches without fuzz, so a patch that drifted from the bundled source fails the build instead of being applied at the wrong line.
+
 ## [1.8.1] - 2026-12-04
 
 ### Fixed

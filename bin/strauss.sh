@@ -54,10 +54,10 @@ for PATCH in patches/*/*/*.patch; do
 		echo "Error: $PATCH targets $PKG, which is not installed" >&2
 		exit 1
 	fi
-	if patch -d "$PKG" -p1 -s -f --dry-run -R < "$PATCH" >/dev/null 2>&1; then
+	if patch -d "$PKG" -p1 -s -f --fuzz=0 --dry-run -R < "$PATCH" >/dev/null 2>&1; then
 		echo "Skipping $PATCH (already applied)"
-	elif patch -d "$PKG" -p1 -s -f --dry-run < "$PATCH" >/dev/null 2>&1; then
-		patch -d "$PKG" -p1 -s -f < "$PATCH"
+	elif patch -d "$PKG" -p1 -s -f --fuzz=0 --dry-run < "$PATCH" >/dev/null 2>&1; then
+		patch -d "$PKG" -p1 -s -f --fuzz=0 < "$PATCH"
 		echo "Applied $PATCH"
 	else
 		echo "Error: $PATCH does not apply to $PKG; update or remove it" >&2
