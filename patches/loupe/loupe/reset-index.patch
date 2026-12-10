@@ -10,20 +10,50 @@ Used by WP_Loupe_Indexer::clear_post_type_index(). Local addition, not
 proposed upstream yet.
 
 diff --git a/src/Internal/Engine.php b/src/Internal/Engine.php
-index aa895f5..50e1406 100644
+index 038718a..f2536a5 100644
 --- a/src/Internal/Engine.php
 +++ b/src/Internal/Engine.php
-@@ -110,0 +111 @@ class Engine
+@@ -108,17 +108,20 @@ class Engine
+             return $this;
+         }
+ 
 +        $this->refreshIndexState();
-@@ -115,0 +117 @@ class Engine
+         $this->executeIndexOperation(
+             function () use ($documents): void {
+                 $this->indexer->addDocuments($documents);
+             },
+         );
 +        $this->refreshIndexState();
-@@ -121,0 +124 @@ class Engine
+ 
+         return $this;
+     }
+ 
+     public function browse(BrowseParameters $parameters): BrowseResult
+     {
 +        $this->refreshIndexState();
-@@ -142,0 +146 @@ class Engine
+         if ($this->getIndexInfo()->needsSetup()) {
+             return BrowseResult::createEmptyFromBrowseParameters($parameters);
+         }
+@@ -140,6 +143,7 @@ class Engine
+ 
+     public function countDocuments(): int
+     {
 +        $this->refreshIndexState();
-@@ -155,0 +160 @@ class Engine
+         if ($this->getIndexInfo()->needsSetup()) {
+             return 0;
+         }
+@@ -153,6 +157,7 @@ class Engine
+ 
+     public function deleteAllDocuments(): self
+     {
 +        $this->refreshIndexState();
-@@ -164,0 +170,12 @@ class Engine
+         $this->executeIndexOperation(
+             function (): void {
+                 $this->indexer->deleteAllDocuments();
+@@ -162,11 +167,24 @@ class Engine
+         return $this;
+     }
+ 
 +    public function reset(): self
 +    {
 +        $this->refreshIndexState();
@@ -36,17 +66,51 @@ index aa895f5..50e1406 100644
 +        return $this;
 +    }
 +
-@@ -169,0 +187 @@ class Engine
+     /**
+      * @param array<int|string> $ids
+      */
+     public function deleteDocuments(array $ids): self
+     {
 +        $this->refreshIndexState();
-@@ -218,0 +237 @@ class Engine
+         $this->executeIndexOperation(
+             function () use ($ids): void {
+                 $this->indexer->deleteDocuments($ids);
+@@ -216,6 +234,7 @@ class Engine
+      */
+     public function getDocument(int|string $identifier): array|null
+     {
 +        $this->refreshIndexState();
-@@ -305,0 +325 @@ class Engine
+         if ($this->getIndexInfo()->needsSetup()) {
+             return null;
+         }
+@@ -301,6 +320,7 @@ class Engine
+ 
+     public function needsReindex(): bool
+     {
 +        $this->refreshIndexState();
-@@ -327,0 +348 @@ class Engine
+         // If nothing hasn't been indexed yet, by definition it is not a "re-index".
+         if ($this->getIndexInfo()->needsSetup()) {
+             return false;
+@@ -323,6 +343,7 @@ class Engine
+ 
+     public function search(SearchParameters $parameters): SearchResult
+     {
 +        $this->refreshIndexState();
-@@ -351,0 +373 @@ class Engine
+         if ($this->getIndexInfo()->needsSetup()) {
+             return SearchResult::createEmptyFromSearchParameters($parameters);
+         }
+@@ -347,6 +368,7 @@ class Engine
+      */
+     public function size(): int
+     {
 +        $this->refreshIndexState();
-@@ -393,0 +416,8 @@ class Engine
+         return (int) $this->getConnection()
+             ->executeQuery('SELECT (SELECT page_count FROM pragma_page_count) * (SELECT page_size FROM pragma_page_size)')
+             ->fetchOne()
+@@ -392,6 +414,14 @@ class Engine
+         }
+     }
+ 
 +    private function refreshIndexState(): void
 +    {
 +        if ($this->indexInfo->refresh()) {
@@ -55,11 +119,17 @@ index aa895f5..50e1406 100644
 +        }
 +    }
 +
+     private function createStateSetIndex(StateSet $stateSet): StateSetIndexInterface
+     {
+         $stateSetIndex = new StateSetIndex(
 diff --git a/src/Internal/Index/IndexInfo.php b/src/Internal/Index/IndexInfo.php
-index da0e2af..45f2458 100644
+index 4099a1a..dfb607a 100644
 --- a/src/Internal/Index/IndexInfo.php
 +++ b/src/Internal/Index/IndexInfo.php
-@@ -450,0 +451,47 @@ class IndexInfo
+@@ -446,6 +446,53 @@ class IndexInfo
+         $this->termsDocumentsSearchIndexName = null;
+     }
+ 
 +    public function refresh(): bool
 +    {
 +        if ($this->needsSetup()) {
@@ -107,25 +177,44 @@ index da0e2af..45f2458 100644
 +        );
 +    }
 +
+     public static function supportsWithoutRowid(Connection $connection): bool
+     {
+         $schema = new Schema();
 diff --git a/src/Internal/Index/Indexer.php b/src/Internal/Index/Indexer.php
-index eb23ef6..00eb535 100644
+index 6a5d483..a1e208b 100644
 --- a/src/Internal/Index/Indexer.php
 +++ b/src/Internal/Index/Indexer.php
-@@ -81 +81 @@ class Indexer
+@@ -78,12 +78,16 @@ class Indexer
+         $this->addDocumentsFromArray($documents);
+     }
+ 
 -    public function deleteAllDocuments(): void
 +    public function deleteAllDocuments(bool $resetSchema = false): void
-@@ -86,0 +87,4 @@ class Indexer
+     {
+         if ($this->engine->getIndexInfo()->needsSetup()) {
+             return;
+         }
+ 
 +        if ($resetSchema) {
 +            $this->engine->getIndexInfo()->resetDocumentSchema();
 +        }
 +
+         $this->recordChange(
+             function (): void {
+                 $connection = $this->engine->getConnection();
 diff --git a/src/Loupe.php b/src/Loupe.php
 index b850a03..c44169f 100644
 --- a/src/Loupe.php
 +++ b/src/Loupe.php
-@@ -47,0 +48,5 @@ final class Loupe
+@@ -45,6 +45,11 @@ final class Loupe
+         $this->engine->deleteAllDocuments();
+     }
+ 
 +    public function reset(): void
 +    {
 +        $this->engine->reset();
 +    }
 +
+     /**
+      * @throws IndexException
+      */

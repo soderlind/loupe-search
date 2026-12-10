@@ -1,6 +1,6 @@
 {
 	"name": "loupe-search",
-	"version": "1.8.1",
+	"version": "1.8.2",
 	"description": "Enhance the search functionality of your WordPress site with Loupe Search.",
 	"main": "index.js",
 	"scripts": {
