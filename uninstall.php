@@ -48,6 +48,7 @@ function loupe_search_delete_site_data() {
 	delete_option( 'loupe_search_prefix_migrated' );
 	delete_option( 'loupe_search_version' );
 	delete_option( 'loupe_search_auto_reindex_state' );
+	delete_option( 'loupe_search_max_total_hits' );
 	wp_clear_scheduled_hook( 'loupe_search_auto_reindex' );
 
 	// Options used before the reserved `wp_` prefix was dropped in 1.2.4.

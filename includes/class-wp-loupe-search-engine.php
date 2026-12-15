@@ -16,6 +16,7 @@ class WP_Loupe_Search_Engine {
 	private $saved_fields;
 	private const CACHE_TTL                 = 3600; // 1 hour
 	private const MAX_CACHEABLE_QUERY_LENGTH = 128;
+	private const MAX_VALUES_PER_FACET      = 10000;
 	private const LOUPE_DB_FILENAME         = 'loupe.db';
 	private const LOUPE_ATTRIBUTE_NAME_RGXP = '/^[a-zA-Z\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*$/';
 
@@ -544,6 +545,8 @@ class WP_Loupe_Search_Engine {
 			$attrs = array_values( array_unique( array_merge( $attrs, $highlight, $crop ) ) );
 		}
 
+		// Resolved once: the same limit is used in the cache key and the search.
+		$facet_max        = empty( $facets ) ? 0 : self::max_values_per_facet();
 		$query_partitions = $this->query_partitions();
 		$cache_key        = md5( wp_json_encode( [
 			'v'          => self::cache_version(),
@@ -553,6 +556,7 @@ class WP_Loupe_Search_Engine {
 			'filter'     => $filter,
 			'sort'       => $sort,
 			'facets'     => $facets,
+			'facet_max'  => $facet_max,
 			'limit'      => $limit,
 			'attrs'      => $attrs,
 			'highlight'  => $highlight,
@@ -589,7 +593,9 @@ class WP_Loupe_Search_Engine {
 						$search_params = $search_params->withFilter( $filter );
 					}
 					if ( ! empty( $facets ) ) {
-						$search_params = $search_params->withFacets( $facets );
+						$search_params = $search_params
+							->withFacets( $facets )
+							->withMaxValuesPerFacet( $facet_max );
 					}
 					if ( ! empty( $sort ) ) {
 						$search_params = $search_params->withSort( $sort );
@@ -680,6 +686,25 @@ class WP_Loupe_Search_Engine {
 			$version = (string) ( $data[ 'Version' ] ?? '' );
 		}
 		return $version;
+	}
+
+	/**
+	 * Number of distinct values Loupe counts per facet.
+	 *
+	 * Loupe takes this many values in index order before they are sorted by count, so
+	 * a low limit returns only the alphabetically first values (e.g. authors on "A").
+	 * The limit must cover every distinct value for the top buckets to be correct.
+	 *
+	 * @return int
+	 */
+	private static function max_values_per_facet(): int {
+		/**
+		 * Filters how many distinct values Loupe counts per facet before the top buckets are picked.
+		 *
+		 * @since 1.8.3
+		 * @param int $max Maximum number of values. Default 10000.
+		 */
+		return max( 1, (int) apply_filters( 'loupe_search_max_values_per_facet', self::MAX_VALUES_PER_FACET ) );
 	}
 
 	/**

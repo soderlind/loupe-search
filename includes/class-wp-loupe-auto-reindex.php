@@ -8,11 +8,14 @@ namespace Soderlind\Plugin\LoupeSearch;
  * existing index report needsReindex(). Once per plugin version, the stale post
  * types are queued and rebuilt by WP-Cron, so sites do not depend on an admin
  * clicking "Reindex". Missing indexes (fresh installs) are left to the admin.
+ * A changed hit limit (loupe_search_max_total_hits) queues the post type too.
  *
  * Each post type is built into a shadow directory next to the live index and
  * swapped in when complete, so searches keep using the old index until then.
  * Post saves/deletes during the build are mirrored into the shadow. If the build
  * fails the shadow is discarded and the stale index (and its admin notice) stays.
+ * A failed hit limit rebuild is retried with backoff (up to daily), since the new
+ * limit is already recorded and would not queue it again.
  *
  * @since 1.5.3
  */
@@ -24,6 +27,8 @@ class WP_Loupe_Auto_Reindex {
 	private const TIME_BUDGET   = 20;
 	private const BATCH_SIZE    = 200;
 	private const SHADOW_SUFFIX = '.rebuild';
+	private const RETRY_DELAY   = 300;
+	private const MAX_RETRY     = 86400;
 
 	private WP_Loupe_Search_Engine $engine;
 	/** @var array<int,string> */
@@ -57,12 +62,18 @@ class WP_Loupe_Auto_Reindex {
 	}
 
 	/**
-	 * Once per plugin version, queue a background rebuild of stale indexes.
+	 * Queue a background rebuild once per plugin version (of the stale indexes), and
+	 * when the hit limit of a post type changes (loupe_search_max_total_hits).
 	 *
-	 * Runs on every request, so it only compares versions. Opening the indexes to
-	 * find the stale ones is left to the cron run.
+	 * Runs on every request, so it only compares versions and limits. Opening the
+	 * indexes to find the stale ones is left to the cron run.
 	 */
 	public function maybe_schedule(): void {
+		$this->maybe_schedule_for_version();
+		$this->maybe_schedule_for_hit_limits();
+	}
+
+	private function maybe_schedule_for_version(): void {
 		$version = $this->get_plugin_version();
 		if ( '' === $version || get_option( self::VERSION_OPTION ) === $version ) {
 			return;
@@ -76,14 +87,48 @@ class WP_Loupe_Auto_Reindex {
 			return;
 		}
 
-		update_option( self::STATE_OPTION, [ 'post_types' => $this->post_types ], false );
+		$state = [ 'post_types' => $this->post_types ];
+		$old   = get_option( self::STATE_OPTION );
+		if ( is_array( $old ) && ! empty( $old[ 'force' ] ) ) {
+			// Keep pending hit limit rebuilds.
+			$state[ 'force' ] = array_values( array_intersect( (array) $old[ 'force' ], $this->post_types ) );
+		}
+		update_option( self::STATE_OPTION, $state, false );
+		$this->schedule();
+	}
+
+	/**
+	 * Rebuild post types whose hit limit changed. The index is built with the new
+	 * limit in a shadow directory; until it is swapped in, WP_Loupe_Factory opens the
+	 * live index with the limit it was built with, so it is never migrated in place.
+	 */
+	private function maybe_schedule_for_hit_limits(): void {
+		$changed = WP_Loupe_Factory::record_max_total_hits( $this->post_types );
+		if ( empty( $changed ) ) {
+			return;
+		}
+		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
+
+		$state = get_option( self::STATE_OPTION );
+		if ( ! is_array( $state ) || empty( $state[ 'post_types' ] ) ) {
+			$state = [ 'post_types' => [] ];
+		}
+		$state[ 'post_types' ] = array_values( array_unique( array_merge( (array) $state[ 'post_types' ], $changed ) ) );
+		$state[ 'force' ]      = array_values( array_unique( array_merge( (array) ( $state[ 'force' ] ?? [] ), $changed ) ) );
+		if ( isset( $state[ 'queue' ] ) ) {
+			// A rebuild is under way; a post type being built now is built again with the new limit.
+			$state[ 'queue' ] = array_values( array_unique( array_merge( (array) $state[ 'queue' ], $changed ) ) );
+		}
+		update_option( self::STATE_OPTION, $state, false );
 		$this->schedule();
 	}
 
 	/**
 	 * Cron callback: advance the rebuild within a time budget, then reschedule.
 	 *
-	 * State: queue (post types left), post_type (being built), after (last post ID).
+	 * State: post_types (queued), force (rebuilt even when not stale, e.g. after a
+	 * hit limit change), queue (post types left), post_type (being built), after
+	 * (last post ID), attempts (failed runs of the forced rebuilds).
 	 * At most one post type is completed per request: Loupe keeps each opened
 	 * index (and its tokenizer cache) in memory until the request ends.
 	 */
@@ -95,7 +140,7 @@ class WP_Loupe_Auto_Reindex {
 
 		if ( ! isset( $state[ 'queue' ] ) ) {
 			// Skip post types an admin or WP-CLI already rebuilt since queueing.
-			$state[ 'queue' ]     = $this->get_stale_post_types( (array) $state[ 'post_types' ] );
+			$state[ 'queue' ]     = $this->get_stale_post_types( (array) $state[ 'post_types' ], (array) ( $state[ 'force' ] ?? [] ) );
 			$state[ 'post_type' ] = null;
 			$state[ 'after' ]     = 0;
 		}
@@ -145,7 +190,7 @@ class WP_Loupe_Auto_Reindex {
 				$this->forget_shadows( (string) $state[ 'post_type' ] );
 				$this->delete_directory( $this->get_shadow_path( (string) $state[ 'post_type' ] ) );
 			}
-			$this->finish();
+			$this->retry_forced( $state );
 			return;
 		}
 
@@ -208,17 +253,43 @@ class WP_Loupe_Auto_Reindex {
 
 	/**
 	 * @param array $post_types
+	 * @param array $force      Post types to rebuild when they are not stale, unless their index is missing.
 	 * @return array<int,string>
 	 */
-	private function get_stale_post_types( array $post_types ): array {
+	private function get_stale_post_types( array $post_types, array $force = [] ): array {
+		$force = array_map( 'strval', $force );
 		$stale = [];
 		foreach ( $post_types as $post_type ) {
 			$status = $this->engine->is_index_ready( (string) $post_type );
-			if ( 'index_needs_reindex' === ( $status[ 'reason' ] ?? null ) ) {
+			$reason = $status[ 'reason' ] ?? null;
+			if ( 'index_needs_reindex' === $reason
+				|| ( in_array( (string) $post_type, $force, true ) && ( ! empty( $status[ 'ready' ] ) ) ) ) {
 				$stale[] = (string) $post_type;
 			}
 		}
 		return $stale;
+	}
+
+	/**
+	 * After a failed run, keep the unfinished hit limit rebuilds and retry them later.
+	 * Their new limit is already recorded, so maybe_schedule() would not queue them
+	 * again and the old limit would stay in use. Other post types are given up.
+	 *
+	 * @param array $state Run state at the failure.
+	 */
+	private function retry_forced( array $state ): void {
+		$left  = array_merge( [ (string) ( $state[ 'post_type' ] ?? '' ) ], (array) ( $state[ 'queue' ] ?? [] ) );
+		$retry = array_values( array_intersect( array_unique( array_map( 'strval', (array) ( $state[ 'force' ] ?? [] ) ) ), $left ) );
+		if ( empty( $retry ) ) {
+			$this->finish();
+			return;
+		}
+		$attempts = (int) ( $state[ 'attempts' ] ?? 0 ) + 1;
+		update_option( self::STATE_OPTION, [ 'post_types' => $retry, 'force' => $retry, 'attempts' => $attempts ], false );
+		WP_Loupe_Index_Notice::flush();
+		if ( ! wp_next_scheduled( self::HOOK ) ) {
+			wp_schedule_single_event( time() + min( self::MAX_RETRY, self::RETRY_DELAY * 2 ** ( min( $attempts, 10 ) - 1 ) ), self::HOOK );
+		}
 	}
 
 	private function schedule(): void {
@@ -248,6 +319,8 @@ class WP_Loupe_Auto_Reindex {
 		$key = "{$post_type}/{$partition}";
 		if ( ! isset( $this->shadows[ $key ] ) ) {
 			$path                  = $this->get_shadow_path( $post_type ) . ( '' === $partition ? '' : '/' . $partition );
+			// A new shadow gets the current hit limit; a populated one keeps the limit it is
+			// being built with, so a limit change during the build does not migrate it.
 			$this->shadows[ $key ] = WP_Loupe_Factory::create_loupe_instance_at( $post_type, WP_Loupe_Partitions::language( $partition, $post_type ), $path );
 		}
 		return $this->shadows[ $key ];
@@ -299,6 +372,8 @@ class WP_Loupe_Auto_Reindex {
 		}
 		$this->delete_directory( $old );
 		WP_Loupe_Factory::clear_instance_cache( $post_type );
+		// Searches during the build may have cached results from the old index.
+		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
 	}
 
 	private function get_live_path( string $post_type ): string {

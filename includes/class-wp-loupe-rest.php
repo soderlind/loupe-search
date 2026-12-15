@@ -444,8 +444,8 @@ class WP_Loupe_REST {
 
 		$offset      = max( 0, ( $page_number - 1 ) * $page_size );
 		$fetch_count = $offset + $page_size;
-		// Loupe has an internal max limit; keep this endpoint predictable.
-		if ( $fetch_count > 1000 ) {
+		// Loupe returns at most loupe_search_max_total_hits hits per index; keep this endpoint predictable.
+		if ( $fetch_count > $this->get_max_fetch_count( $payload[ 'postTypes' ] ?? 'all' ) ) {
 			return new \WP_Error( 'wp_loupe_pagination_limit', __( 'Requested page is too deep. Reduce page.number/page.size.', 'loupe-search' ), [ 'status' => 400 ] );
 		}
 
@@ -1218,6 +1218,28 @@ class WP_Loupe_REST {
 	}
 
 	/**
+	 * Deepest hit a search of the requested post types can reach: the largest
+	 * loupe_search_max_total_hits among them, 1000 by default.
+	 *
+	 * @param mixed $post_types_raw "all" or a list of post type slugs.
+	 * @return int
+	 */
+	private function get_max_fetch_count( $post_types_raw ): int {
+		if ( 'all' === $post_types_raw ) {
+			$post_types = $this->public_post_types;
+		} elseif ( is_array( $post_types_raw ) ) {
+			$post_types = array_intersect( array_map( static fn( $v ): string => is_string( $v ) ? sanitize_key( $v ) : '', $post_types_raw ), $this->public_post_types );
+		} else {
+			$post_types = [];
+		}
+		$max = WP_Loupe_Factory::DEFAULT_MAX_TOTAL_HITS;
+		foreach ( $post_types as $post_type ) {
+			$max = max( $max, WP_Loupe_Factory::get_max_total_hits( (string) $post_type ) );
+		}
+		return $max;
+	}
+
+	/**
 	 * Sort merged hits across post types according to the POST payload.
 	 *
 	 * @param array<int,array<string,mixed>> $hits
@@ -1282,7 +1304,9 @@ class WP_Loupe_REST {
 			if ( $va !== $vb ) {
 				return $vb <=> $va;
 			}
-			return (int) ( $b[ 'id' ] ?? 0 ) <=> (int) ( $a[ 'id' ] ?? 0 );
+			// Keep the engine order for ties (usort is stable): pages are sliced from this
+			// list, so a tie-break that reverses it would repeat page 1 on page 2.
+			return 0;
 		} );
 
 		return $hits;

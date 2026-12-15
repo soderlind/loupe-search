@@ -4,7 +4,7 @@ Tags: search, full-text search, typo-tolerant, bbpress, SQLite
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 1.8.2
+Stable tag: 1.8.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Donate link: https://paypal.me/PerSoderlind
@@ -98,6 +98,8 @@ These filters allow developers to customize Loupe Search's behavior. As of 1.1.0
 * `loupe_search_is_safely_sortable_meta_{$post_type}`: Correct meta-field sortability detection.
 * `loupe_search_posts_per_page`: Change results per page.
 * `loupe_search_max_cacheable_query_length`: Change which queries are written to the result cache.
+* `loupe_search_max_total_hits`: Raise the hit limit (default 1000) of a large post type; the index is rebuilt in the background.
+* `loupe_search_max_values_per_facet`: Change how many distinct values are counted per facet (default 10000).
 * `loupe_search_order_results`: Reorder or regroup results merged across post types.
 * `loupe_search_advanced_hits`: Rerank or add hits in REST `POST /search` before pagination.
 * `loupe_search_highlight`: Turn match highlighting on for the default search.
@@ -177,6 +179,12 @@ Use Settings > Loupe Search > Reindex (batched), or run via WP-CLI:
 
 
 == Changelog ==
+
+= 1.8.3 =
+* Fixed: Facets count all values. Before, only the first 100 values in alphabetical order were counted, so e.g. an author facet showed only names starting with "A".
+* Fixed: Pagination of the REST search endpoint returned the first page's hits for every page when hits had equal scores.
+* Added: The `loupe_search_max_values_per_facet` filter (default 10000) and the `loupe_search_max_total_hits` filter (default 1000), to raise the hit limit, totals and facet counts for large post types.
+* Changed: A changed hit limit is rebuilt in the background without interrupting search; a failed rebuild is retried later.
 
 = 1.8.2 =
 * Changed: Updated the bundled Loupe search library to 1.1.9.

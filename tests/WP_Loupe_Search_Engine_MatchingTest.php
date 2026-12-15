@@ -29,11 +29,14 @@ class WP_Loupe_Search_Engine_MatchingTest extends TestCase {
 			$loupes[ $post_type ] = new class( $hits_by_strategy ) {
 				/** @var string[] */
 				public array $strategies = [];
+				/** @var int[] */
+				public array $facet_max = [];
 				public function __construct( private array $hits_by_strategy ) {
 				}
 				public function search( $params ) {
 					$strategy           = $params->getMatchingStrategy();
 					$this->strategies[] = $strategy;
+					$this->facet_max[]  = $params->getMaxValuesPerFacet();
 					$hits               = $this->hits_by_strategy[ $strategy ] ?? [];
 					return new class( $hits ) {
 						public function __construct( private array $hits ) {
@@ -92,5 +95,20 @@ class WP_Loupe_Search_Engine_MatchingTest extends TestCase {
 		] );
 		$this->assertSame( 2, $engine->search_advanced( 'treg xyzzy', [] )[ 'totalHits' ] );
 		$this->assertSame( [ 'all', 'any' ], $loupes[ 'post' ]->strategies );
+	}
+
+	public function test_advanced_search_cache_key_includes_the_facet_value_limit(): void {
+		[ $engine, $loupes ] = $this->make_engine( [
+			'post' => [ 'all' => [ [ 'id' => 1 ] ] ],
+		] );
+		$engine->search_advanced( 'treg', [ 'facets' => [ 'category' ] ] );
+		$this->assertSame( [ 10000 ], $loupes[ 'post' ]->facet_max );
+
+		$GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_max_values_per_facet' ] = static fn(): int => 500;
+		$engine->search_advanced( 'treg', [ 'facets' => [ 'category' ] ] );
+		$this->assertSame( [ 10000, 500 ], $loupes[ 'post' ]->facet_max, 'A changed limit is not served from the cache.' );
+
+		$engine->search_advanced( 'treg', [ 'facets' => [ 'category' ] ] );
+		$this->assertSame( [ 10000, 500 ], $loupes[ 'post' ]->facet_max, 'The same limit is served from the cache.' );
 	}
 }

@@ -143,7 +143,8 @@ Each step below adds one capability to the request from Quick start. All of them
 ```
 
 - `size` must be 1–100 (default 10); `number` is 1-based (default 1).
-- Results are capped at **1000** total scanned documents: `(number - 1) × size + size` must stay ≤ 1000. Deeper requests return `wp_loupe_pagination_limit`.
+- Results are capped at **1000** total scanned documents: `(number - 1) × size + size` must stay ≤ 1000. Deeper requests return `wp_loupe_pagination_limit`. The [`loupe_search_max_total_hits`](filters.md#loupe_search_max_total_hits) filter raises the cap per post type.
+- Hits with equal scores keep the order Loupe returned them in, so consecutive pages never overlap.
 - Use `pagination.total_pages` from the response to render a pager.
 
 ### Restrict to post types
@@ -722,7 +723,7 @@ Some errors add a `data.details` object naming the offending value — for examp
 | `wp_loupe_invalid_payload` | Body was not valid JSON | Send valid JSON and `Content-Type: application/json` |
 | `wp_loupe_missing_query` | `q` missing or empty | Always send a non-empty `q` |
 | `wp_loupe_invalid_page_size` | `page.size` outside 1–100 | Clamp page size to 1–100 |
-| `wp_loupe_pagination_limit` | Page too deep (offset + size > 1000) | Lower `page.number`/`page.size`, or narrow the query |
+| `wp_loupe_pagination_limit` | Page too deep (offset + size > 1000, or the post types' `loupe_search_max_total_hits`) | Lower `page.number`/`page.size`, or narrow the query |
 | `wp_loupe_no_indexed_post_types` | No post type has a ready index | Run `wp loupe-search reindex` |
 | `wp_loupe_index_missing` | Named post type has no index | Index that post type; see `details.postType` |
 | `wp_loupe_invalid_post_types` | `postTypes` not `"all"` or a non-empty array | Send `"all"` or an array of slugs |
