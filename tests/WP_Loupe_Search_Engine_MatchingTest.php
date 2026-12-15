@@ -97,6 +97,70 @@ class WP_Loupe_Search_Engine_MatchingTest extends TestCase {
 		$this->assertSame( [ 'all', 'any' ], $loupes[ 'post' ]->strategies );
 	}
 
+	public function test_advanced_search_fetches_more_than_a_thousand_hits_in_chunks(): void {
+		$engine = new WP_Loupe_Search_Engine( [], new \stdClass() );
+		$loupe  = new class() {
+			/** @var array<int,array{offset:int,limit:int,facets:array}> */
+			public array $calls = [];
+			public function search( $params ) {
+				$this->calls[] = [ 'offset' => $params->getOffset(), 'limit' => $params->getLimit(), 'facets' => $params->getFacets() ];
+				// 2300 matching documents.
+				$ids  = range( $params->getOffset() + 1, min( 2300, $params->getOffset() + $params->getLimit() ) );
+				$hits = array_map( static fn( int $id ): array => [ 'id' => $id ], $ids );
+				return new class( $hits ) {
+					public function __construct( private array $hits ) {
+					}
+					public function toArray(): array {
+						return [ 'hits' => $this->hits, 'totalHits' => 2300, 'processingTimeMs' => 1, 'facetDistribution' => [] ];
+					}
+				};
+			}
+		};
+		foreach ( [ 'post_types' => [ 'post' ], 'saved_fields' => [ 'post' => [] ], 'loupe' => [ 'post' => $loupe ] ] as $prop => $value ) {
+			$ref = new \ReflectionProperty( WP_Loupe_Search_Engine::class, $prop );
+			$ref->setAccessible( true );
+			$ref->setValue( $engine, $value );
+		}
+
+		$out = $engine->search_advanced( 'treg', [ 'limit' => 3500, 'facets' => [ 'category' ] ] );
+
+		$this->assertSame( range( 1, 2300 ), array_column( $out[ 'hits' ], 'id' ) );
+		$this->assertSame( 2300, $out[ 'totalHits' ] );
+		$this->assertSame( [ [ 0, 1000 ], [ 1000, 1000 ], [ 2000, 300 ] ], array_map( static fn( array $c ): array => [ $c[ 'offset' ], $c[ 'limit' ] ], $loupe->calls ), 'Stops at totalHits.' );
+		$this->assertSame( [ [ 'category' ], [], [] ], array_column( $loupe->calls, 'facets' ), 'Only the first chunk counts facets.' );
+	}
+
+	public function test_advanced_search_does_not_repeat_hits_beyond_an_index_hit_cap(): void {
+		$engine = new WP_Loupe_Search_Engine( [], new \stdClass() );
+		// Like Loupe with maxTotalHits 1000: totalHits is capped and a deeper offset moves back.
+		$loupe = new class() {
+			public array $calls = [];
+			public function search( $params ) {
+				$limit  = min( $params->getLimit(), 1000 );
+				$offset = min( $params->getOffset(), 1000 - $limit );
+				$this->calls[] = [ $offset, $limit ];
+				$hits = array_map( static fn( int $id ): array => [ 'id' => $id ], range( $offset + 1, $offset + $limit ) );
+				return new class( $hits ) {
+					public function __construct( private array $hits ) {
+					}
+					public function toArray(): array {
+						return [ 'hits' => $this->hits, 'totalHits' => 1000, 'processingTimeMs' => 1, 'facetDistribution' => [] ];
+					}
+				};
+			}
+		};
+		foreach ( [ 'post_types' => [ 'post' ], 'saved_fields' => [ 'post' => [] ], 'loupe' => [ 'post' => $loupe ] ] as $prop => $value ) {
+			$ref = new \ReflectionProperty( WP_Loupe_Search_Engine::class, $prop );
+			$ref->setAccessible( true );
+			$ref->setValue( $engine, $value );
+		}
+
+		$out = $engine->search_advanced( 'capped', [ 'limit' => 1010 ] );
+
+		$this->assertSame( range( 1, 1000 ), array_column( $out[ 'hits' ], 'id' ) );
+		$this->assertSame( [ [ 0, 1000 ] ], $loupe->calls, 'No chunk past the index cap.' );
+	}
+
 	public function test_advanced_search_cache_key_includes_the_facet_value_limit(): void {
 		[ $engine, $loupes ] = $this->make_engine( [
 			'post' => [ 'all' => [ [ 'id' => 1 ] ] ],

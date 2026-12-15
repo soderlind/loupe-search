@@ -4,7 +4,7 @@ Tags: search, full-text search, typo-tolerant, bbpress, SQLite
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 1.8.3
+Stable tag: 1.9.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Donate link: https://paypal.me/PerSoderlind
@@ -179,6 +179,10 @@ Use Settings > Loupe Search > Reindex (batched), or run via WP-CLI:
 
 
 == Changelog ==
+
+= 1.9.0 =
+* Fixed: Search result pages beyond hit 1000 were empty, even with a raised hit limit.
+* Added: Facets can return up to 1000 values (was 50) and report how many values there are, so the search block can offer "Show all". New filter `loupe_search_max_facet_size`.
 
 = 1.8.3 =
 * Fixed: Facets count all values. Before, only the first 100 values in alphabetical order were counted, so e.g. an author facet showed only names starting with "A".

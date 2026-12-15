@@ -600,10 +600,6 @@ class WP_Loupe_Search_Engine {
 					if ( ! empty( $sort ) ) {
 						$search_params = $search_params->withSort( $sort );
 					}
-					if ( $limit > 0 ) {
-						$search_params = $search_params->withLimit( $limit );
-					}
-
 					if ( ! empty( $highlight ) ) {
 						$search_params = $search_params->withAttributesToHighlight( $highlight, $highlight_start, $highlight_end );
 					}
@@ -614,7 +610,7 @@ class WP_Loupe_Search_Engine {
 					foreach ( $query_partitions[ $post_type ] ?? [ '' ] as $partition ) {
 						// A broken partition must not hide the results of the others.
 						try {
-							$arr = $this->loupe_for( $post_type, $partition )->search( $search_params )->toArray();
+							$arr = self::search_in_chunks( $this->loupe_for( $post_type, $partition ), $search_params, $limit );
 						} catch (\Throwable $e) {
 							WP_Loupe_Utils::debug_log( "Search error for {$post_type}/{$partition}: " . $e->getMessage(), 'WP Loupe' );
 							continue;
@@ -670,6 +666,42 @@ class WP_Loupe_Search_Engine {
 		}
 		return $out;
 	}
+	/**
+	 * Run a search for the first `$limit` hits.
+	 *
+	 * Loupe rejects a limit above SearchParameters::MAX_LIMIT (1000), so deeper
+	 * result pages are fetched in chunks with an offset. Facets and totals come from
+	 * the first chunk; later chunks skip the facet counting. The limit is bounded by
+	 * the first chunk's totalHits, which Loupe caps at the index's maxTotalHits:
+	 * beyond that cap Loupe moves the offset back and would repeat hits.
+	 *
+	 * @param object           $loupe  Loupe instance.
+	 * @param SearchParameters $params Search parameters without limit or offset.
+	 * @param int              $limit  Number of hits to fetch; 0 for Loupe's default.
+	 * @return array<string,mixed> Loupe result array with all fetched hits.
+	 */
+	private static function search_in_chunks( $loupe, SearchParameters $params, int $limit ): array {
+		$chunk = SearchParameters::MAX_LIMIT;
+		if ( $limit <= $chunk ) {
+			return $loupe->search( $limit > 0 ? $params->withLimit( $limit ) : $params )->toArray();
+		}
+
+		$arr  = $loupe->search( $params->withLimit( $chunk ) )->toArray();
+		$hits = isset( $arr[ 'hits' ] ) && is_array( $arr[ 'hits' ] ) ? $arr[ 'hits' ] : [];
+		if ( isset( $arr[ 'totalHits' ] ) ) {
+			$limit = min( $limit, (int) $arr[ 'totalHits' ] );
+		}
+		$rest = $params->withFacets( [] );
+		// A short chunk means there are no more hits.
+		for ( $offset = $chunk; $offset < $limit && count( $hits ) === $offset; $offset += $chunk ) {
+			$next  = $loupe->search( $rest->withOffset( $offset )->withLimit( min( $chunk, $limit - $offset ) ) )->toArray();
+			$hits  = array_merge( $hits, isset( $next[ 'hits' ] ) && is_array( $next[ 'hits' ] ) ? $next[ 'hits' ] : [] );
+			$arr[ 'processingTimeMs' ] = (int) ( $arr[ 'processingTimeMs' ] ?? 0 ) + (int) ( $next[ 'processingTimeMs' ] ?? 0 );
+		}
+		$arr[ 'hits' ] = $hits;
+		return $arr;
+	}
+
 	/**
 	 * Plugin version, part of every search cache key so results cached by an
 	 * earlier version (different matching or stop words) are never reused, even

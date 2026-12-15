@@ -362,6 +362,65 @@ class WP_Loupe_REST_SearchPostTest extends TestCase {
 		$this->assertSame( [], $response[ 'hits' ] );
 	}
 
+	public function test_post_search_returns_pages_beyond_the_first_thousand_hits() {
+		global $wp_loupe_test_filters;
+		$wp_loupe_test_filters[ 'loupe_search_max_total_hits' ] = static fn( int $max, string $pt ): int => 'post' === $pt ? 5000 : $max;
+		WP_Loupe_Factory::clear_instance_cache();
+		try {
+			// Built with the raised limit, as WP_Loupe_Auto_Reindex does.
+			$loupe = WP_Loupe_Factory::create_loupe_instance_at( 'post', 'en', WP_Loupe_DB::get_instance()->get_db_path( 'post' ), false );
+			$loupe->deleteAllDocuments();
+			$loupe->addDocuments( array_map( static fn( int $id ): array => [ 'id' => $id, 'post_title' => 'Hello' ], range( 1, 1015 ) ) );
+			WP_Loupe_Factory::clear_instance_cache();
+			$rest = new WP_Loupe_REST();
+			$this->setSchemaManagerStub( $rest, [], [] );
+			$response = $rest->handle_search_request_post(
+				$this->makeJsonRequest( [ 'q' => 'hello', 'postTypes' => [ 'post' ], 'page' => [ 'number' => 102, 'size' => 10 ] ] )
+			);
+		} finally {
+			unset( $wp_loupe_test_filters[ 'loupe_search_max_total_hits' ] );
+			WP_Loupe_Factory::clear_instance_cache();
+		}
+
+		$this->assertIsArray( $response );
+		$this->assertSame( 1015, $response[ 'pagination' ][ 'total' ] );
+		$this->assertCount( 5, $response[ 'hits' ], 'Hits 1011–1015 are on page 102.' );
+	}
+
+	public function test_post_search_facets_return_more_than_fifty_values_and_their_total() {
+		update_option( 'loupe_search_fields', [
+			'post' => [
+				'post_title' => [ 'indexable' => true, 'weight' => 1 ],
+				'category'   => [ 'indexable' => true, 'filterable' => true ],
+			],
+		] );
+		WP_Loupe_Factory::clear_instance_cache();
+		$docs = array_map( static fn( int $id ): array => [ 'id' => $id, 'post_title' => 'Bucket', 'category' => sprintf( 'c%03d', $id ) ], range( 1, 80 ) );
+
+		try {
+			$this->seedIndex( 'post', $docs );
+			$rest = new WP_Loupe_REST();
+			$this->setSchemaManagerStub( $rest, [ 'category' ], [] );
+			$facets = fn( int $size ): array => $rest->handle_search_request_post(
+				$this->makeJsonRequest( [
+					'q'         => 'bucket',
+					'postTypes' => [ 'post' ],
+					'facets'    => [ [ 'type' => 'terms', 'field' => 'category', 'size' => $size ] ],
+				] )
+			)[ 'facets' ][ 'category' ];
+			$all    = $facets( 1000 );
+			$top    = $facets( 10 );
+		} finally {
+			update_option( 'loupe_search_fields', [] );
+			WP_Loupe_Factory::clear_instance_cache();
+		}
+
+		$this->assertCount( 80, $all[ 'buckets' ] );
+		$this->assertSame( 80, $all[ 'total' ] );
+		$this->assertCount( 10, $top[ 'buckets' ] );
+		$this->assertSame( 80, $top[ 'total' ] );
+	}
+
 	public function test_post_search_serves_a_stale_index_instead_of_erroring() {
 		// Built with another language, so the site's configuration sees it as needing a reindex.
 		$db    = WP_Loupe_DB::get_instance();
