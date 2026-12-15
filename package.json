@@ -31,9 +31,9 @@
 	},
 	"dependencies": {
 		"@soderlind/wp-project-version-sync": "^2.0.2",
-		"@wordpress/api-fetch": "^7.57.0",
-		"@wordpress/i18n": "^6.30.0",
-		"cross-spawn": "^7.0.6"
+		"@wordpress/api-fetch": "^8.3.0",
+		"@wordpress/i18n": "^7.3.0",
+		"cross-spawn": "^8.0.0"
 	},
 	"overrides": {
 		"axios": "1.15.0",
