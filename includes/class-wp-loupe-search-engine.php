@@ -671,7 +671,9 @@ class WP_Loupe_Search_Engine {
 	 *
 	 * Loupe rejects a limit above SearchParameters::MAX_LIMIT (1000), so deeper
 	 * result pages are fetched in chunks with an offset. Facets and totals come from
-	 * the first chunk; later chunks skip the facet counting.
+	 * the first chunk; later chunks skip the facet counting. The limit is bounded by
+	 * the first chunk's totalHits, which Loupe caps at the index's maxTotalHits:
+	 * beyond that cap Loupe moves the offset back and would repeat hits.
 	 *
 	 * @param object           $loupe  Loupe instance.
 	 * @param SearchParameters $params Search parameters without limit or offset.
@@ -686,6 +688,9 @@ class WP_Loupe_Search_Engine {
 
 		$arr  = $loupe->search( $params->withLimit( $chunk ) )->toArray();
 		$hits = isset( $arr[ 'hits' ] ) && is_array( $arr[ 'hits' ] ) ? $arr[ 'hits' ] : [];
+		if ( isset( $arr[ 'totalHits' ] ) ) {
+			$limit = min( $limit, (int) $arr[ 'totalHits' ] );
+		}
 		$rest = $params->withFacets( [] );
 		// A short chunk means there are no more hits.
 		for ( $offset = $chunk; $offset < $limit && count( $hits ) === $offset; $offset += $chunk ) {
