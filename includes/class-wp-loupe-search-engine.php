@@ -545,6 +545,8 @@ class WP_Loupe_Search_Engine {
 			$attrs = array_values( array_unique( array_merge( $attrs, $highlight, $crop ) ) );
 		}
 
+		// Resolved once: the same limit is used in the cache key and the search.
+		$facet_max        = empty( $facets ) ? 0 : self::max_values_per_facet();
 		$query_partitions = $this->query_partitions();
 		$cache_key        = md5( wp_json_encode( [
 			'v'          => self::cache_version(),
@@ -554,6 +556,7 @@ class WP_Loupe_Search_Engine {
 			'filter'     => $filter,
 			'sort'       => $sort,
 			'facets'     => $facets,
+			'facet_max'  => $facet_max,
 			'limit'      => $limit,
 			'attrs'      => $attrs,
 			'highlight'  => $highlight,
@@ -592,7 +595,7 @@ class WP_Loupe_Search_Engine {
 					if ( ! empty( $facets ) ) {
 						$search_params = $search_params
 							->withFacets( $facets )
-							->withMaxValuesPerFacet( self::max_values_per_facet() );
+							->withMaxValuesPerFacet( $facet_max );
 					}
 					if ( ! empty( $sort ) ) {
 						$search_params = $search_params->withSort( $sort );

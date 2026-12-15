@@ -340,5 +340,71 @@ namespace Soderlind\Plugin\LoupeSearch\Tests {
 			$this->assertFalse( get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
 			$this->assertFalse( wp_next_scheduled( WP_Loupe_Auto_Reindex::HOOK ) );
 		}
+
+		public function test_failed_hit_limit_rebuild_is_kept_for_a_delayed_retry(): void {
+			$this->open( $this->livePath() )->addDocuments( [ [ 'id' => 1, 'post_title' => 'Old title' ] ] );
+			$this->limit( 50000 );
+			WP_Loupe_Factory::record_max_total_hits( [ self::PT ] );
+			update_option( WP_Loupe_Auto_Reindex::STATE_OPTION, [ 'post_types' => [ self::PT ], 'force' => [ self::PT ] ] );
+
+			$indexer = $this->indexer( static function (): int {
+				throw new \RuntimeException( 'disk full' );
+			} );
+			$this->auto( $indexer, null )->run();
+
+			$this->assertSame( [ 'post_types' => [ self::PT ], 'force' => [ self::PT ], 'attempts' => 1 ], get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
+			$this->assertGreaterThan( time(), wp_next_scheduled( WP_Loupe_Auto_Reindex::HOOK ), 'Retried later, not in a tight loop.' );
+			$this->assertDirectoryDoesNotExist( $this->livePath() . '.rebuild' );
+
+			// The retry builds it with the new limit.
+			$GLOBALS[ 'wp_loupe_test_scheduled' ] = [];
+			$indexer = $this->indexer( static fn(): int => 0 );
+			$this->auto( $indexer, null )->run();
+			$this->assertFalse( WP_Loupe_Factory::create_loupe_instance_at( self::PT, WP_Loupe_Factory::get_site_language(), $this->livePath(), false )->needsReindex() );
+			$this->assertFalse( get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
+		}
+
+		public function test_swap_clears_search_results_cached_during_the_build(): void {
+			global $wpdb;
+			$this->seedStaleLive();
+			update_option( WP_Loupe_Auto_Reindex::STATE_OPTION, [ 'post_types' => [ self::PT ] ] );
+			$wpdb->row_results = [ (object) [ 'option_name' => '_transient_loupe_search_cache_test' ] ];
+
+			$indexer = $this->indexer( static function ( $shadow, int $after ): int {
+				// A search during the build caches results from the old index.
+				set_transient( 'loupe_search_cache_test', [ 'hits' => [ 1 ] ], 3600 );
+				return 0;
+			} );
+			try {
+				$this->auto( $indexer )->run();
+			} finally {
+				$wpdb->row_results = [];
+			}
+
+			$this->assertFalse( get_transient( 'loupe_search_cache_test' ) );
+		}
+
+		public function test_a_shadow_keeps_its_hit_limit_when_the_limit_changes_during_the_build(): void {
+			$this->limit( 50000 );
+			WP_Loupe_Factory::record_max_total_hits( [ self::PT ] );
+			// Shadow half built with 50000 in an earlier request.
+			WP_Loupe_Factory::create_loupe_instance_at( self::PT, WP_Loupe_Factory::get_site_language(), $this->livePath() . '.rebuild', false )
+				->addDocuments( [ [ 'id' => 1, 'post_title' => 'One' ] ] );
+			WP_Loupe_Factory::clear_instance_cache();
+			update_option( WP_Loupe_Auto_Reindex::STATE_OPTION, [ 'post_types' => [ self::PT ], 'force' => [ self::PT ], 'queue' => [], 'post_type' => self::PT, 'after' => 1 ] );
+
+			update_option( WP_Loupe_Auto_Reindex::VERSION_OPTION, '1.5.3' );
+			$this->limit( 70000 );
+			$auto = $this->auto( $this->indexer( static fn(): int => 0 ), null );
+			$auto->maybe_schedule();
+			$auto->mirror_add( self::PT, [ 'id' => 2, 'post_title' => 'Two' ] );
+
+			$this->limit( 50000 );
+			$this->assertFalse(
+				WP_Loupe_Factory::create_loupe_instance_at( self::PT, WP_Loupe_Factory::get_site_language(), $this->livePath() . '.rebuild', false )->needsReindex(),
+				'Not migrated to the new limit.'
+			);
+			$this->assertSame( [ self::PT ], get_option( WP_Loupe_Auto_Reindex::STATE_OPTION )[ 'queue' ], 'Rebuilt again with the new limit.' );
+		}
 	}
 }

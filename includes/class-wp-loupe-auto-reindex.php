@@ -14,6 +14,8 @@ namespace Soderlind\Plugin\LoupeSearch;
  * swapped in when complete, so searches keep using the old index until then.
  * Post saves/deletes during the build are mirrored into the shadow. If the build
  * fails the shadow is discarded and the stale index (and its admin notice) stays.
+ * A failed hit limit rebuild is retried with backoff (up to daily), since the new
+ * limit is already recorded and would not queue it again.
  *
  * @since 1.5.3
  */
@@ -25,6 +27,8 @@ class WP_Loupe_Auto_Reindex {
 	private const TIME_BUDGET   = 20;
 	private const BATCH_SIZE    = 200;
 	private const SHADOW_SUFFIX = '.rebuild';
+	private const RETRY_DELAY   = 300;
+	private const MAX_RETRY     = 86400;
 
 	private WP_Loupe_Search_Engine $engine;
 	/** @var array<int,string> */
@@ -124,7 +128,7 @@ class WP_Loupe_Auto_Reindex {
 	 *
 	 * State: post_types (queued), force (rebuilt even when not stale, e.g. after a
 	 * hit limit change), queue (post types left), post_type (being built), after
-	 * (last post ID).
+	 * (last post ID), attempts (failed runs of the forced rebuilds).
 	 * At most one post type is completed per request: Loupe keeps each opened
 	 * index (and its tokenizer cache) in memory until the request ends.
 	 */
@@ -186,7 +190,7 @@ class WP_Loupe_Auto_Reindex {
 				$this->forget_shadows( (string) $state[ 'post_type' ] );
 				$this->delete_directory( $this->get_shadow_path( (string) $state[ 'post_type' ] ) );
 			}
-			$this->finish();
+			$this->retry_forced( $state );
 			return;
 		}
 
@@ -266,6 +270,28 @@ class WP_Loupe_Auto_Reindex {
 		return $stale;
 	}
 
+	/**
+	 * After a failed run, keep the unfinished hit limit rebuilds and retry them later.
+	 * Their new limit is already recorded, so maybe_schedule() would not queue them
+	 * again and the old limit would stay in use. Other post types are given up.
+	 *
+	 * @param array $state Run state at the failure.
+	 */
+	private function retry_forced( array $state ): void {
+		$left  = array_merge( [ (string) ( $state[ 'post_type' ] ?? '' ) ], (array) ( $state[ 'queue' ] ?? [] ) );
+		$retry = array_values( array_intersect( array_unique( array_map( 'strval', (array) ( $state[ 'force' ] ?? [] ) ) ), $left ) );
+		if ( empty( $retry ) ) {
+			$this->finish();
+			return;
+		}
+		$attempts = (int) ( $state[ 'attempts' ] ?? 0 ) + 1;
+		update_option( self::STATE_OPTION, [ 'post_types' => $retry, 'force' => $retry, 'attempts' => $attempts ], false );
+		WP_Loupe_Index_Notice::flush();
+		if ( ! wp_next_scheduled( self::HOOK ) ) {
+			wp_schedule_single_event( time() + min( self::MAX_RETRY, self::RETRY_DELAY * 2 ** ( min( $attempts, 10 ) - 1 ) ), self::HOOK );
+		}
+	}
+
 	private function schedule(): void {
 		if ( ! wp_next_scheduled( self::HOOK ) ) {
 			wp_schedule_single_event( time(), self::HOOK );
@@ -293,7 +319,9 @@ class WP_Loupe_Auto_Reindex {
 		$key = "{$post_type}/{$partition}";
 		if ( ! isset( $this->shadows[ $key ] ) ) {
 			$path                  = $this->get_shadow_path( $post_type ) . ( '' === $partition ? '' : '/' . $partition );
-			$this->shadows[ $key ] = WP_Loupe_Factory::create_loupe_instance_at( $post_type, WP_Loupe_Partitions::language( $partition, $post_type ), $path, false );
+			// A new shadow gets the current hit limit; a populated one keeps the limit it is
+			// being built with, so a limit change during the build does not migrate it.
+			$this->shadows[ $key ] = WP_Loupe_Factory::create_loupe_instance_at( $post_type, WP_Loupe_Partitions::language( $partition, $post_type ), $path );
 		}
 		return $this->shadows[ $key ];
 	}
@@ -344,6 +372,8 @@ class WP_Loupe_Auto_Reindex {
 		}
 		$this->delete_directory( $old );
 		WP_Loupe_Factory::clear_instance_cache( $post_type );
+		// Searches during the build may have cached results from the old index.
+		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
 	}
 
 	private function get_live_path( string $post_type ): string {

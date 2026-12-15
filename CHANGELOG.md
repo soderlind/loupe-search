@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- A changed hit limit is rebuilt in the background without interrupting search. Loupe stores the limit in the index, so an index is opened with the limit it was built with until `WP_Loupe_Auto_Reindex` has built a replacement with the new limit and swapped it in. Opening it with the new limit would make Loupe migrate the live index in place, which fails on large indexes ("database table is locked").
+- A changed hit limit is rebuilt in the background without interrupting search. Loupe stores the limit in the index, so an index is opened with the limit it was built with until `WP_Loupe_Auto_Reindex` has built a replacement with the new limit and swapped it in. Opening it with the new limit would make Loupe migrate the live index in place, which fails on large indexes ("database table is locked"). A failed rebuild is retried later (with backoff), and the search cache is cleared when the new index is swapped in.
 
 ## [1.8.2] - 2026-12-10
 

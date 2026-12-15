@@ -184,7 +184,7 @@ Use Settings > Loupe Search > Reindex (batched), or run via WP-CLI:
 * Fixed: Facets count all values. Before, only the first 100 values in alphabetical order were counted, so e.g. an author facet showed only names starting with "A".
 * Fixed: Pagination of the REST search endpoint returned the first page's hits for every page when hits had equal scores.
 * Added: The `loupe_search_max_values_per_facet` filter (default 10000) and the `loupe_search_max_total_hits` filter (default 1000), to raise the hit limit, totals and facet counts for large post types.
-* Changed: A changed hit limit is rebuilt in the background without interrupting search.
+* Changed: A changed hit limit is rebuilt in the background without interrupting search; a failed rebuild is retried later.
 
 = 1.8.2 =
 * Changed: Updated the bundled Loupe search library to 1.1.9.
