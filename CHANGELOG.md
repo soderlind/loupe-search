@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- With a persistent object cache (Redis, Memcached), search results cached before a reindex or index change were served for up to an hour, e.g. a total capped by the old hit limit. Clearing the cache now bumps a generation number in every cache key (option `loupe_search_cache_generation`), so old results are never read, wherever transients are stored.
+- With a persistent object cache (Redis, Memcached), search results cached before a reindex or index change were served for up to an hour, e.g. a total capped by the old hit limit. Clearing the cache now sets a new random generation token, part of every cache key (option `loupe_search_cache_generation`), so old results are never read, wherever transients are stored.
 
 ## [1.9.0] - 2026-12-15
 

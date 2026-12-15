@@ -191,7 +191,7 @@ Trigger: `save_post_{$post_type}` for each configured post type.
    autosaves, unconfigured post types, non-`publish` statuses, and
    password-protected posts unless `loupe_search_index_protected` says otherwise.
 2. `WP_Loupe_Utils::clear_search_cache()` invalidates the simple and advanced
-   search caches: it bumps the `loupe_search_cache_generation` option, which is
+   search caches: it sets the `loupe_search_cache_generation` option to a new random token, which is
    part of every cache key, and deletes the `loupe_search_cache_*` transients it
    finds in the options table.
 3. `prepare_document()` builds the document: `id` (the post ID) and `post_type`,
@@ -356,7 +356,7 @@ unchanged.
   requested post types (1000 by default), and `WP_Loupe_Search_Engine::search()` caps Loupe at
   `withLimit( 1000 )`. Deep pagination is not supported.
 - **Cache coherence.** Every index write calls `WP_Loupe_Utils::clear_search_cache()`.
-  Bumping the cache generation in the key is what invalidates old results: with a
+  A new cache generation token in the key is what invalidates old results: with a
   persistent object cache, transients are not in the options table, so the
   `loupe_search_cache_` prefix purge cannot find them.
 - **Bounded cache growth.** Only the search engine writes result transients, and

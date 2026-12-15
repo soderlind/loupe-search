@@ -401,28 +401,29 @@ class WP_Loupe_Utils {
 	}
 
 	/**
-	 * Current search cache generation.
+	 * Current search cache generation: a random token, empty until the cache is first cleared.
 	 *
 	 * @since 1.9.1
-	 * @return int
+	 * @return string
 	 */
-	public static function search_cache_generation(): int {
-		return (int) get_option( self::SEARCH_CACHE_GENERATION_OPTION, 0 );
+	public static function search_cache_generation(): string {
+		return (string) get_option( self::SEARCH_CACHE_GENERATION_OPTION, '' );
 	}
 
 	/**
 	 * Invalidate every cached search result.
 	 *
-	 * Bumps the cache generation, so results cached before are never read again,
-	 * also when transients live in a persistent object cache that
-	 * remove_transient() cannot list. Then deletes the rows it can find in the
-	 * options table to free space.
+	 * Replaces the cache generation with a new random token, so results cached
+	 * before are never read again, also when transients live in a persistent
+	 * object cache that remove_transient() cannot list. A token rather than a
+	 * counter: overlapping saves that read the same value still write different
+	 * ones. Then deletes the rows it can find in the options table to free space.
 	 *
 	 * @since 1.9.1
 	 * @return void
 	 */
 	public static function clear_search_cache(): void {
-		update_option( self::SEARCH_CACHE_GENERATION_OPTION, self::search_cache_generation() + 1, true );
+		update_option( self::SEARCH_CACHE_GENERATION_OPTION, bin2hex( random_bytes( 8 ) ), true );
 		self::remove_transient( 'loupe_search_cache_' );
 	}
 
