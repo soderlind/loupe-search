@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-12-15
+
+### Fixed
+
+- REST `POST /search` returned empty pages beyond hit 1000, even with a raised `loupe_search_max_total_hits`. Loupe rejects more than 1000 hits per request, and the error was swallowed. Deep pages are now fetched in chunks of 1000; facets are counted once.
+
+### Added
+
+- Terms facets in REST `POST /search` accept a `size` up to 1000 (was 50), and return `total`, the number of values with at least `minCount` hits. The `loupe_search_max_facet_size` filter changes the upper bound.
+
 ## [1.8.3] - 2026-12-15
 
 ### Fixed

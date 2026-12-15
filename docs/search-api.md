@@ -144,6 +144,7 @@ Each step below adds one capability to the request from Quick start. All of them
 
 - `size` must be 1–100 (default 10); `number` is 1-based (default 1).
 - Results are capped at **1000** total scanned documents: `(number - 1) × size + size` must stay ≤ 1000. Deeper requests return `wp_loupe_pagination_limit`. The [`loupe_search_max_total_hits`](filters.md#loupe_search_max_total_hits) filter raises the cap per post type.
+- Pages beyond hit 1000 are fetched from the index in chunks of 1000, so deep pages take longer than the first ones.
 - Hits with equal scores keep the order Loupe returned them in, so consecutive pages never overlap.
 - Use `pagination.total_pages` from the response to render a pager.
 
@@ -214,11 +215,15 @@ The response gains a `facets` object:
   "facets": {
     "category": {
       "type": "terms",
-      "buckets": [ { "value": "news", "count": 12 }, { "value": "events", "count": 4 } ]
+      "buckets": [ { "value": "news", "count": 12 }, { "value": "events", "count": 4 } ],
+      "total": 2
     }
   }
 }
 ```
+
+- `size` (default 10) is clamped to 1–1000; the [`loupe_search_max_facet_size`](filters.md#loupe_search_max_facet_size) filter changes the upper bound.
+- `total` is the number of values with at least `minCount` hits. When it is larger than the number of buckets, a UI can request the facet again with a larger `size` to show all values.
 
 A typical UI renders each bucket as a checkbox, then sends the checked values back as an `in` filter on the same field.
 

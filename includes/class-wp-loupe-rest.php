@@ -61,6 +61,7 @@ class WP_Loupe_REST {
 	private $schema_manager;
 	private $iso6391_lang;
 	private const REINDEX_CURSOR_VERSION = 1;
+	private const MAX_FACET_SIZE         = 1000;
 
 	/**
 	 * Constructor
@@ -508,6 +509,7 @@ class WP_Loupe_REST {
 		$facet_specs      = isset( $payload[ 'facets' ] ) ? $payload[ 'facets' ] : [];
 		$requested_facets = [];
 		$facet_meta       = [];
+		$max_facet_size   = self::max_facet_size();
 		if ( ! empty( $facet_specs ) ) {
 			if ( ! is_array( $facet_specs ) ) {
 				return new \WP_Error( 'wp_loupe_invalid_facets', __( 'facets must be an array.', 'loupe-search' ), [ 'status' => 400 ] );
@@ -525,7 +527,7 @@ class WP_Loupe_REST {
 				}
 				$size                 = isset( $spec[ 'size' ] ) ? (int) $spec[ 'size' ] : 10;
 				$min_count            = isset( $spec[ 'minCount' ] ) ? (int) $spec[ 'minCount' ] : 1;
-				$size                 = max( 1, min( 50, $size ) );
+				$size                 = max( 1, min( $max_facet_size, $size ) );
 				$min_count            = max( 1, $min_count );
 				$requested_facets[]   = $field;
 				$facet_meta[ $field ] = [ 'size' => $size, 'minCount' => $min_count ];
@@ -1313,11 +1315,26 @@ class WP_Loupe_REST {
 	}
 
 	/**
+	 * Largest `size` a terms facet may request.
+	 *
+	 * @return int
+	 */
+	private static function max_facet_size(): int {
+		/**
+		 * Filters the largest number of buckets a REST terms facet may return.
+		 *
+		 * @since 1.9.0
+		 * @param int $max Default 1000.
+		 */
+		return max( 1, (int) apply_filters( 'loupe_search_max_facet_size', self::MAX_FACET_SIZE ) );
+	}
+
+	/**
 	 * Convert Loupe facetDistribution into the public facet bucket format.
 	 *
 	 * @param array<string,array<string,int>> $facet_distribution
 	 * @param array<string,array{size:int,minCount:int}> $facet_meta
-	 * @return array<string,array{type:string,buckets:array<int,array{value:string,count:int}>}>
+	 * @return array<string,array{type:string,buckets:array<int,array{value:string,count:int}>,total:int}>
 	 */
 	private function format_facet_distribution( array $facet_distribution, array $facet_meta ) {
 		$out = [];
@@ -1338,10 +1355,11 @@ class WP_Loupe_REST {
 			usort( $buckets, function ( $a, $b ) {
 				return (int) $b[ 'count' ] <=> (int) $a[ 'count' ];
 			} );
-			$buckets       = array_slice( $buckets, 0, (int) $meta[ 'size' ] );
 			$out[ $field ] = [
 				'type'    => 'terms',
-				'buckets' => $buckets,
+				'buckets' => array_slice( $buckets, 0, (int) $meta[ 'size' ] ),
+				// Number of values with at least minCount hits, so clients can offer the rest.
+				'total'   => count( $buckets ),
 			];
 		}
 		return $out;

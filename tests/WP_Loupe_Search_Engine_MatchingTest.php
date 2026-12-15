@@ -97,6 +97,39 @@ class WP_Loupe_Search_Engine_MatchingTest extends TestCase {
 		$this->assertSame( [ 'all', 'any' ], $loupes[ 'post' ]->strategies );
 	}
 
+	public function test_advanced_search_fetches_more_than_a_thousand_hits_in_chunks(): void {
+		$engine = new WP_Loupe_Search_Engine( [], new \stdClass() );
+		$loupe  = new class() {
+			/** @var array<int,array{offset:int,limit:int,facets:array}> */
+			public array $calls = [];
+			public function search( $params ) {
+				$this->calls[] = [ 'offset' => $params->getOffset(), 'limit' => $params->getLimit(), 'facets' => $params->getFacets() ];
+				// 2300 matching documents.
+				$ids  = range( $params->getOffset() + 1, min( 2300, $params->getOffset() + $params->getLimit() ) );
+				$hits = array_map( static fn( int $id ): array => [ 'id' => $id ], $ids );
+				return new class( $hits ) {
+					public function __construct( private array $hits ) {
+					}
+					public function toArray(): array {
+						return [ 'hits' => $this->hits, 'totalHits' => 2300, 'processingTimeMs' => 1, 'facetDistribution' => [] ];
+					}
+				};
+			}
+		};
+		foreach ( [ 'post_types' => [ 'post' ], 'saved_fields' => [ 'post' => [] ], 'loupe' => [ 'post' => $loupe ] ] as $prop => $value ) {
+			$ref = new \ReflectionProperty( WP_Loupe_Search_Engine::class, $prop );
+			$ref->setAccessible( true );
+			$ref->setValue( $engine, $value );
+		}
+
+		$out = $engine->search_advanced( 'treg', [ 'limit' => 3500, 'facets' => [ 'category' ] ] );
+
+		$this->assertSame( range( 1, 2300 ), array_column( $out[ 'hits' ], 'id' ) );
+		$this->assertSame( 2300, $out[ 'totalHits' ] );
+		$this->assertSame( [ [ 0, 1000 ], [ 1000, 1000 ], [ 2000, 1000 ] ], array_map( static fn( array $c ): array => [ $c[ 'offset' ], $c[ 'limit' ] ], $loupe->calls ), 'Stops after a short chunk.' );
+		$this->assertSame( [ [ 'category' ], [], [] ], array_column( $loupe->calls, 'facets' ), 'Only the first chunk counts facets.' );
+	}
+
 	public function test_advanced_search_cache_key_includes_the_facet_value_limit(): void {
 		[ $engine, $loupes ] = $this->make_engine( [
 			'post' => [ 'all' => [ [ 'id' => 1 ] ] ],

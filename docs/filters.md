@@ -39,6 +39,7 @@ insights counts, plus one action, `loupe_search_searched`. The
    - [`loupe_search_max_cacheable_query_length`](#loupe_search_max_cacheable_query_length)
    - [`loupe_search_max_total_hits`](#loupe_search_max_total_hits)
    - [`loupe_search_max_values_per_facet`](#loupe_search_max_values_per_facet)
+   - [`loupe_search_max_facet_size`](#loupe_search_max_facet_size)
    - [`loupe_search_order_results`](#loupe_search_order_results)
    - [`loupe_search_advanced_hits`](#loupe_search_advanced_hits)
    - [`loupe_search_is_post_indexable()` (function)](#loupe_search_is_post_indexable-function)
@@ -92,6 +93,7 @@ register them at load time (not inside an `init` callback that runs late).
 | `loupe_search_max_cacheable_query_length` | `int $max_length` | Change which queries are written to the result cache |
 | `loupe_search_max_total_hits` | `int $max`, `string $post_type` | Raise the hit limit of a large post type (totals, facet counts, page depth) |
 | `loupe_search_max_values_per_facet` | `int $max` | Change how many distinct values are counted per facet |
+| `loupe_search_max_facet_size` | `int $max` | Change how many buckets a REST terms facet may return |
 | `loupe_search_order_results` | `array $hits`, `string $query`, `array $post_types`, `array $sort` | Reorder or regroup results merged across post types |
 | `loupe_search_advanced_hits` | `array $hits`, `string $query`, `array $context` | Rerank or add hits in REST `POST /search` before pagination |
 | `loupe_search_highlight` | `bool $enabled` | Turn match highlighting on for the default search |
@@ -569,6 +571,19 @@ add_filter( 'loupe_search_max_values_per_facet', function ( int $max ): int {
 } );
 ```
 
+### `loupe_search_max_facet_size`
+
+Largest `size` a terms facet in REST `POST /search` may ask for. Defaults to
+**1000**; larger requests are clamped. Each facet in the response has a `total`
+with the number of values, so a client can show the top values first and ask
+for all of them on request ("Show all").
+
+```php
+add_filter( 'loupe_search_max_facet_size', function ( int $max ): int {
+	return 5000;
+} );
+```
+
 ### `loupe_search_order_results`
 
 Reorders the combined result set after hits from every post-type index are
@@ -855,6 +870,6 @@ wp loupe-search reindex
 ```
 
 Filters that only affect reading, such as `loupe_search_posts_per_page`,
-`loupe_search_max_values_per_facet` and the `loupe_search_highlight*` filters,
+`loupe_search_max_values_per_facet`, `loupe_search_max_facet_size` and the `loupe_search_highlight*` filters,
 take effect immediately. `loupe_search_max_total_hits` rebuilds the affected
 post types in the background by itself.
