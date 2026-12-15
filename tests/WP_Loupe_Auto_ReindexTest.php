@@ -36,6 +36,7 @@ namespace Soderlind\Plugin\LoupeSearch\Tests {
 			$GLOBALS[ 'wp_loupe_test_scheduled' ] = [];
 			delete_option( WP_Loupe_Auto_Reindex::VERSION_OPTION );
 			delete_option( WP_Loupe_Auto_Reindex::STATE_OPTION );
+			delete_option( WP_Loupe_Factory::MAX_TOTAL_HITS_OPTION );
 			// English/German build a large per-index tokenizer cache; keep the tests light.
 			$GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_language' ] = static fn() => 'fr';
 		}
@@ -92,7 +93,8 @@ namespace Soderlind\Plugin\LoupeSearch\Tests {
 		private const PT = 'auto_reindex_test';
 
 		protected function tearDown(): void {
-			unset( $GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_language' ], $GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_partitions' ] );
+			unset( $GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_language' ], $GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_partitions' ], $GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_max_total_hits' ] );
+			delete_option( WP_Loupe_Factory::MAX_TOTAL_HITS_OPTION );
 			WP_Loupe_Factory::clear_instance_cache();
 			$dirs = [];
 			foreach ( [ $this->livePath(), $this->livePath() . '2' ] as $live ) {
@@ -252,6 +254,68 @@ namespace Soderlind\Plugin\LoupeSearch\Tests {
 			$indexer->expects( $this->never() )->method( 'index_batch_into' );
 
 			$this->auto( $indexer, null )->run();
+
+			$this->assertFalse( get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
+		}
+
+		private function limit( int $max ): void {
+			$GLOBALS[ 'wp_loupe_test_filters' ][ 'loupe_search_max_total_hits' ] = static fn( int $default, string $pt ): int => self::PT === $pt ? $max : $default;
+		}
+
+		public function test_a_changed_hit_limit_queues_a_rebuild_without_opening_indexes(): void {
+			update_option( WP_Loupe_Auto_Reindex::VERSION_OPTION, '1.5.3' );
+			$engine = $this->createMock( WP_Loupe_Search_Engine::class );
+			$engine->expects( $this->never() )->method( 'is_index_ready' );
+			$auto = new WP_Loupe_Auto_Reindex( $engine, [ self::PT, 'page' ], '1.5.3' );
+
+			$auto->maybe_schedule();
+			$this->assertFalse( get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ), 'Unchanged limits queue nothing.' );
+
+			$this->limit( 50000 );
+			$auto->maybe_schedule();
+			$this->assertSame( [ 'post_types' => [ self::PT ], 'force' => [ self::PT ] ], get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
+			$this->assertNotFalse( wp_next_scheduled( WP_Loupe_Auto_Reindex::HOOK ) );
+
+			// Recorded: the next request does not queue it again.
+			delete_option( WP_Loupe_Auto_Reindex::STATE_OPTION );
+			$auto->maybe_schedule();
+			$this->assertFalse( get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
+		}
+
+		public function test_a_new_plugin_version_keeps_pending_hit_limit_rebuilds(): void {
+			update_option( WP_Loupe_Auto_Reindex::STATE_OPTION, [ 'post_types' => [ self::PT ], 'force' => [ self::PT ] ] );
+			( new WP_Loupe_Auto_Reindex( $this->engine( [] ), [ self::PT, 'page' ], '1.8.3' ) )->maybe_schedule();
+
+			$this->assertSame( [ 'post_types' => [ self::PT, 'page' ], 'force' => [ self::PT ] ], get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
+		}
+
+		public function test_run_rebuilds_a_ready_index_with_the_new_hit_limit(): void {
+			$this->open( $this->livePath() )->addDocuments( [ [ 'id' => 1, 'post_title' => 'Old title' ] ] );
+			$this->limit( 50000 );
+			WP_Loupe_Factory::record_max_total_hits( [ self::PT ] );
+			update_option( WP_Loupe_Auto_Reindex::STATE_OPTION, [ 'post_types' => [ self::PT ], 'force' => [ self::PT ] ] );
+
+			$indexer = $this->indexer( static function ( $shadow, int $after ): int {
+				if ( 0 === $after ) {
+					$shadow->addDocuments( [ [ 'id' => 2, 'post_title' => 'New title' ] ] );
+					return 2;
+				}
+				return 0;
+			} );
+			// Not stale by needsReindex(): the live index is opened with the limit it was built with.
+			$this->auto( $indexer, null )->run();
+
+			$this->assertSame( [ 2 ], $this->ids( $this->open( $this->livePath() ) ) );
+			$this->assertFalse( WP_Loupe_Factory::create_loupe_instance_at( self::PT, WP_Loupe_Factory::get_site_language(), $this->livePath(), false )->needsReindex(), 'Built with the new limit.' );
+			$this->assertFalse( get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
+		}
+
+		public function test_run_leaves_a_missing_index_to_the_admin_after_a_hit_limit_change(): void {
+			update_option( WP_Loupe_Auto_Reindex::STATE_OPTION, [ 'post_types' => [ self::PT ], 'force' => [ self::PT ] ] );
+			$indexer = $this->createMock( WP_Loupe_Indexer::class );
+			$indexer->expects( $this->never() )->method( 'index_batch_into' );
+
+			$this->auto( $indexer, 'index_missing' )->run();
 
 			$this->assertFalse( get_option( WP_Loupe_Auto_Reindex::STATE_OPTION ) );
 		}

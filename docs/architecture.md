@@ -351,7 +351,8 @@ unchanged.
     through `wp_kses()` with an inline-formatting allowlist
     (`sanitize_highlight_tag()`).
 - **Pagination ceiling.** `POST /search` rejects requests where
-  `offset + size > 1000`, and `WP_Loupe_Search_Engine::search()` caps Loupe at
+  `offset + size` exceeds the largest `loupe_search_max_total_hits` of the
+  requested post types (1000 by default), and `WP_Loupe_Search_Engine::search()` caps Loupe at
   `withLimit( 1000 )`. Deep pagination is not supported.
 - **Cache coherence.** Every index write purges the `loupe_search_cache_` transient
   prefix. Because the advanced cache key is `loupe_search_cache_adv_<md5>`, the

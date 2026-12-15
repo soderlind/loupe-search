@@ -15,6 +15,11 @@ use Soderlind\Plugin\LoupeSearch\Vendor\Wamania\Snowball\StemmerFactory;
  * @since 0.1.6
  */
 class WP_Loupe_Factory {
+	public const DEFAULT_MAX_TOTAL_HITS = 1000;
+	/** Option holding the recorded per-post-type hit limits: limits (current) and history (previous ones). */
+	public const MAX_TOTAL_HITS_OPTION = 'loupe_search_max_total_hits';
+	private const MAX_TOTAL_HITS_HISTORY = 5;
+
 	/**
 	 * Fields that are safe to use as sortable attributes in Loupe
 	 * Only simple scalar data types like strings and numbers can be sortable
@@ -88,15 +93,53 @@ class WP_Loupe_Factory {
 	 * @since 1.5.3
 	 * @param string $post_type Post type whose field configuration to use.
 	 * @param string $lang      Language code.
-	 * @param string $path      Index directory.
+	 * An existing index is opened with the hit limit it was built with when that differs
+	 * from the current one (see get_max_total_hits()): opening it with another limit
+	 * makes Loupe migrate the whole index in place on the next write, which fails on
+	 * large indexes. WP_Loupe_Auto_Reindex rebuilds it with the new limit instead.
+	 *
+	 * @since 1.5.3
+	 * @since 1.8.3 Added the `$match_built_limit` parameter.
+	 * @param string $post_type         Post type whose field configuration to use.
+	 * @param string $lang              Language code.
+	 * @param string $path              Index directory.
+	 * @param bool   $match_built_limit Reuse the hit limit an existing index was built with. Pass
+	 *                                  false when (re)building the index with the current limit.
 	 * @return \Soderlind\Plugin\LoupeSearch\Vendor\Loupe\Loupe\Loupe
 	 */
-	public static function create_loupe_instance_at( string $post_type, string $lang, string $path ): \Soderlind\Plugin\LoupeSearch\Vendor\Loupe\Loupe\Loupe {
+	public static function create_loupe_instance_at( string $post_type, string $lang, string $path, bool $match_built_limit = true ): \Soderlind\Plugin\LoupeSearch\Vendor\Loupe\Loupe\Loupe {
 		$field_config  = self::get_field_configuration( $post_type );
 		$attributes    = self::extract_attributes_from_fields( $field_config );
 		$configuration = self::build_configuration( $attributes, $lang );
+		$limit         = self::get_max_total_hits( $post_type );
+		$history       = self::get_max_total_hits_history( $post_type );
+		// Sites that never change the limit skip the needsReindex() check below.
+		$check   = $match_built_limit
+			&& ( self::DEFAULT_MAX_TOTAL_HITS !== $limit || [] !== $history )
+			&& file_exists( rtrim( $path, '/' ) . '/loupe.db' );
+		$factory = new LoupeFactory();
+		$loupe   = $factory->create( $path, $configuration->withMaxTotalHits( $limit ) );
+		if ( ! $check ) {
+			return $loupe;
+		}
 
-		return ( new LoupeFactory() )->create( $path, $configuration );
+		try {
+			if ( ! $loupe->needsReindex() ) {
+				return $loupe;
+			}
+			$others = array_diff( array_unique( array_merge( [ self::DEFAULT_MAX_TOTAL_HITS ], array_reverse( $history ) ) ), [ $limit ] );
+			foreach ( $others as $other ) {
+				$candidate = $factory->create( $path, $configuration->withMaxTotalHits( $other ) );
+				if ( ! $candidate->needsReindex() ) {
+					return $candidate;
+				}
+			}
+		} catch (\Throwable $e) {
+			WP_Loupe_Utils::debug_log( 'Could not match the hit limit of the index: ' . $e->getMessage(), 'WP Loupe' );
+		}
+
+		// Stale for another reason (e.g. a Loupe update): keep the current limit.
+		return $loupe;
 	}
 
 	/**
@@ -287,6 +330,81 @@ class WP_Loupe_Factory {
 		}
 
 		return $primary;
+	}
+
+	/**
+	 * Maximum number of hits Loupe returns for one search of a post type's index.
+	 *
+	 * The total shown for a search and the facet counts never exceed it. Loupe stores
+	 * the limit in the index configuration, so a changed limit takes effect when
+	 * WP_Loupe_Auto_Reindex has rebuilt the index in the background.
+	 *
+	 * @since 1.8.3
+	 * @param string $post_type Post type.
+	 * @return int
+	 */
+	public static function get_max_total_hits( string $post_type ): int {
+		/**
+		 * Filters the maximum number of hits for one search of a post type's index.
+		 *
+		 * Raise it for large post types, so totals and facet counts cover every match.
+		 * When it changes, the post type's index is rebuilt in the background; searches
+		 * use the old limit until then.
+		 *
+		 * @since 1.8.3
+		 * @param int    $max       Maximum number of hits. Default 1000.
+		 * @param string $post_type Post type.
+		 */
+		return max( 1, (int) apply_filters( 'loupe_search_max_total_hits', self::DEFAULT_MAX_TOTAL_HITS, $post_type ) );
+	}
+
+	/**
+	 * Hit limits a post type's index may have been built with before the current one, oldest first.
+	 *
+	 * @param string $post_type Post type.
+	 * @return array<int,int>
+	 */
+	private static function get_max_total_hits_history( string $post_type ): array {
+		$stored = get_option( self::MAX_TOTAL_HITS_OPTION );
+		if ( ! is_array( $stored ) || ! is_array( $stored[ 'history' ][ $post_type ] ?? null ) ) {
+			return [];
+		}
+		return array_values( array_map( 'intval', $stored[ 'history' ][ $post_type ] ) );
+	}
+
+	/**
+	 * Record the current hit limit of each post type and return those whose limit changed
+	 * since the last call. A post type never recorded counts as built with the default.
+	 *
+	 * @since 1.8.3
+	 * @param array<int,string> $post_types Post types.
+	 * @return array<int,string> Post types whose limit changed.
+	 */
+	public static function record_max_total_hits( array $post_types ): array {
+		$stored  = get_option( self::MAX_TOTAL_HITS_OPTION );
+		$limits  = is_array( $stored[ 'limits' ] ?? null ) ? $stored[ 'limits' ] : [];
+		$history = is_array( $stored[ 'history' ] ?? null ) ? $stored[ 'history' ] : [];
+		$changed = [];
+
+		foreach ( $post_types as $post_type ) {
+			$post_type = (string) $post_type;
+			$current   = self::get_max_total_hits( $post_type );
+			$previous  = (int) ( $limits[ $post_type ] ?? self::DEFAULT_MAX_TOTAL_HITS );
+			if ( $current === $previous ) {
+				continue;
+			}
+			$changed[]              = $post_type;
+			$limits[ $post_type ]   = $current;
+			$known                  = array_diff( array_map( 'intval', (array) ( $history[ $post_type ] ?? [] ) ), [ $previous, $current ] );
+			$known[]                = $previous;
+			$known[]                = $current;
+			$history[ $post_type ]  = array_values( array_slice( $known, -self::MAX_TOTAL_HITS_HISTORY ) );
+		}
+
+		if ( [] !== $changed ) {
+			update_option( self::MAX_TOTAL_HITS_OPTION, [ 'limits' => $limits, 'history' => $history ] );
+		}
+		return $changed;
 	}
 
 	/**

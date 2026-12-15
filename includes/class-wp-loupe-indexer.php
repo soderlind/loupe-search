@@ -462,7 +462,8 @@ class WP_Loupe_Indexer {
 			$loupe = WP_Loupe_Factory::create_loupe_instance_at(
 				$post_type,
 				WP_Loupe_Partitions::language( $partition, $post_type ),
-				$index_path
+				$index_path,
+				false // Rebuild with the current hit limit.
 			);
 			$loupe->reset();
 		}

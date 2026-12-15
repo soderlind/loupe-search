@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.3] - 2026-12-15
+
+### Fixed
+
+- Facets count all values. Loupe counted only the first 100 values of a facet field in alphabetical order before the top buckets were picked, so e.g. an author facet showed only names starting with "A".
+- Pagination of the REST search endpoint returned the first page's hits for every page when hits had equal scores. Ties were broken by descending post ID, reversing the engine order the pages are sliced from; ties now keep the engine order.
+
+### Added
+
+- `loupe_search_max_values_per_facet` filter (default 10000): how many distinct values are counted per facet.
+- `loupe_search_max_total_hits` filter (default 1000, per post type): raises the hit limit of a large post type, so totals, facet counts and the page depth of REST `POST /search` cover every match.
+
+### Changed
+
+- A changed hit limit is rebuilt in the background without interrupting search. Loupe stores the limit in the index, so an index is opened with the limit it was built with until `WP_Loupe_Auto_Reindex` has built a replacement with the new limit and swapped it in. Opening it with the new limit would make Loupe migrate the live index in place, which fails on large indexes ("database table is locked").
+
 ## [1.8.2] - 2026-12-10
 
 ### Changed

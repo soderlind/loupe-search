@@ -279,6 +279,89 @@ class WP_Loupe_REST_SearchPostTest extends TestCase {
 		$this->assertSame( 2, $response[ 'pagination' ][ 'total_pages' ] );
 	}
 
+	public function test_post_search_pages_hits_with_equal_scores_in_engine_order() {
+		$docs = [];
+		foreach ( range( 1, 6 ) as $id ) {
+			$docs[] = [ 'id' => $id, 'post_title' => 'Retten' ];
+		}
+		$this->seedIndex( 'post', $docs );
+
+		$rest = new WP_Loupe_REST();
+		$this->setSchemaManagerStub( $rest, [], [] );
+		$page = function ( int $number, int $size ) use ( $rest ): array {
+			$response = $rest->handle_search_request_post(
+				$this->makeJsonRequest( [ 'q' => 'retten', 'postTypes' => [ 'post' ], 'page' => [ 'number' => $number, 'size' => $size ] ] )
+			);
+			return array_map( 'intval', array_column( $response[ 'hits' ], 'id' ) );
+		};
+
+		$all    = $page( 1, 6 );
+		$first  = $page( 1, 3 );
+		$second = $page( 2, 3 );
+
+		$this->assertCount( 6, $all );
+		$this->assertSame( [], array_intersect( $first, $second ), 'Page 2 must not repeat page 1.' );
+		$this->assertSame( $all, array_merge( $first, $second ) );
+	}
+
+	public function test_post_search_counts_facet_values_beyond_the_first_hundred() {
+		update_option( 'loupe_search_fields', [
+			'post' => [
+				'post_title' => [ 'indexable' => true, 'weight' => 1 ],
+				'category'   => [ 'indexable' => true, 'filterable' => true ],
+			],
+		] );
+		WP_Loupe_Factory::clear_instance_cache();
+		// 120 values that sort before "zz", each once; "zz" is the most common value.
+		$docs = [];
+		foreach ( range( 1, 120 ) as $id ) {
+			$docs[] = [ 'id' => $id, 'post_title' => 'Hello', 'category' => sprintf( 'a%03d', $id ) ];
+		}
+		foreach ( range( 121, 123 ) as $id ) {
+			$docs[] = [ 'id' => $id, 'post_title' => 'Hello', 'category' => 'zz' ];
+		}
+
+		try {
+			$this->seedIndex( 'post', $docs );
+			$rest = new WP_Loupe_REST();
+			$this->setSchemaManagerStub( $rest, [ 'category' ], [] );
+			$response = $rest->handle_search_request_post(
+				$this->makeJsonRequest( [
+					'q'         => 'hello',
+					'postTypes' => [ 'post' ],
+					'facets'    => [ [ 'type' => 'terms', 'field' => 'category', 'size' => 1 ] ],
+				] )
+			);
+		} finally {
+			update_option( 'loupe_search_fields', [] );
+			WP_Loupe_Factory::clear_instance_cache();
+		}
+
+		$this->assertSame( [ [ 'value' => 'zz', 'count' => 3 ] ], $response[ 'facets' ][ 'category' ][ 'buckets' ] );
+	}
+
+	public function test_post_search_page_depth_follows_the_hit_limit() {
+		global $wp_loupe_test_filters;
+		$this->seedIndex( 'post', [ [ 'id' => 1, 'post_title' => 'Hello' ] ] );
+		$rest    = new WP_Loupe_REST();
+		$this->setSchemaManagerStub( $rest, [], [] );
+		$request = $this->makeJsonRequest( [ 'q' => 'hello', 'postTypes' => [ 'post' ], 'page' => [ 'number' => 20, 'size' => 100 ] ] );
+
+		$error = $rest->handle_search_request_post( $request );
+		$this->assertInstanceOf( \WP_Error::class, $error );
+		$this->assertSame( 'wp_loupe_pagination_limit', $error->get_error_code() );
+
+		$wp_loupe_test_filters[ 'loupe_search_max_total_hits' ] = static fn( int $max, string $pt ): int => 'post' === $pt ? 5000 : $max;
+		try {
+			$response = $rest->handle_search_request_post( $request );
+		} finally {
+			unset( $wp_loupe_test_filters[ 'loupe_search_max_total_hits' ] );
+			WP_Loupe_Factory::clear_instance_cache();
+		}
+		$this->assertIsArray( $response );
+		$this->assertSame( [], $response[ 'hits' ] );
+	}
+
 	public function test_post_search_serves_a_stale_index_instead_of_erroring() {
 		// Built with another language, so the site's configuration sees it as needing a reindex.
 		$db    = WP_Loupe_DB::get_instance();
