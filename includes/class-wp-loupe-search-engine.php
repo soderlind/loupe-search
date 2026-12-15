@@ -703,9 +703,10 @@ class WP_Loupe_Search_Engine {
 	}
 
 	/**
-	 * Plugin version, part of every search cache key so results cached by an
-	 * earlier version (different matching or stop words) are never reused, even
-	 * when they live in a persistent object cache.
+	 * Plugin version and search cache generation, part of every search cache key.
+	 * Results cached by an earlier version (different matching or stop words) or
+	 * before an index change (see WP_Loupe_Utils::clear_search_cache()) are never
+	 * reused, even when they live in a persistent object cache.
 	 *
 	 * @return string
 	 */
@@ -717,7 +718,7 @@ class WP_Loupe_Search_Engine {
 				: [];
 			$version = (string) ( $data[ 'Version' ] ?? '' );
 		}
-		return $version;
+		return $version . ':' . WP_Loupe_Utils::search_cache_generation();
 	}
 
 	/**

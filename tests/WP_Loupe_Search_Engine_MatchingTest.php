@@ -175,4 +175,20 @@ class WP_Loupe_Search_Engine_MatchingTest extends TestCase {
 		$engine->search_advanced( 'treg', [ 'facets' => [ 'category' ] ] );
 		$this->assertSame( [ 10000, 500 ], $loupes[ 'post' ]->facet_max, 'The same limit is served from the cache.' );
 	}
+
+	public function test_cleared_search_cache_is_not_served_when_transients_cannot_be_listed(): void {
+		global $wp_loupe_test_options;
+		unset( $wp_loupe_test_options[ \Soderlind\Plugin\LoupeSearch\WP_Loupe_Utils::SEARCH_CACHE_GENERATION_OPTION ] );
+		[ $engine, $loupes ] = $this->make_engine( [
+			'post' => [ 'all' => [ [ 'id' => 1 ] ] ],
+		] );
+		$engine->search_advanced( 'treg', [] );
+		$engine->search_advanced( 'treg', [] );
+		$this->assertCount( 1, $loupes[ 'post' ]->strategies, 'The second search is served from the cache.' );
+
+		// A persistent object cache keeps transients out of the options table, so only the generation can invalidate them.
+		\Soderlind\Plugin\LoupeSearch\WP_Loupe_Utils::clear_search_cache();
+		$engine->search_advanced( 'treg', [] );
+		$this->assertCount( 2, $loupes[ 'post' ]->strategies, 'Results cached before the index changed are not reused.' );
+	}
 }
