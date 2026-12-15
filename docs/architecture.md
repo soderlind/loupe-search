@@ -190,9 +190,10 @@ Trigger: `save_post_{$post_type}` for each configured post type.
 1. `WP_Loupe_Indexer::add()` calls `is_indexable()`, which rejects revisions,
    autosaves, unconfigured post types, non-`publish` statuses, and
    password-protected posts unless `loupe_search_index_protected` says otherwise.
-2. All `loupe_search_cache_*` transients are deleted via
-   `WP_Loupe_Utils::remove_transient()`, invalidating both the simple and
-   advanced search caches.
+2. `WP_Loupe_Utils::clear_search_cache()` invalidates the simple and advanced
+   search caches: it sets the `loupe_search_cache_generation` option to a new random token, which is
+   part of every cache key, and deletes the `loupe_search_cache_*` transients it
+   finds in the options table.
 3. `prepare_document()` builds the document: `id` (the post ID) and `post_type`,
    then every indexable field resolved from — in order — a `WP_Post` property
    (passed through `loupe_search_field_{$field_name}`), a `taxonomy_<name>`
@@ -354,9 +355,10 @@ unchanged.
   `offset + size` exceeds the largest `loupe_search_max_total_hits` of the
   requested post types (1000 by default), and `WP_Loupe_Search_Engine::search()` caps Loupe at
   `withLimit( 1000 )`. Deep pagination is not supported.
-- **Cache coherence.** Every index write purges the `loupe_search_cache_` transient
-  prefix. Because the advanced cache key is `loupe_search_cache_adv_<md5>`, the
-  prefix purge covers it too.
+- **Cache coherence.** Every index write calls `WP_Loupe_Utils::clear_search_cache()`.
+  A new cache generation token in the key is what invalidates old results: with a
+  persistent object cache, transients are not in the options table, so the
+  `loupe_search_cache_` prefix purge cannot find them.
 - **Bounded cache growth.** Only the search engine writes result transients, and
   only for queries within `loupe_search_max_cacheable_query_length` (128 bytes).
   The REST controller deliberately holds no cache of its own: caching every
@@ -467,7 +469,7 @@ Verified for abilities by
 | Indexed post types | option `loupe_search_custom_post_types` | settings screen | yes |
 | Field settings | option `loupe_search_fields` | settings screen, factory, indexer | yes |
 | Search behavior settings | option `loupe_search_advanced` | settings screen | yes |
-| Result caches | transients `loupe_search_cache_*` | search engine | yes |
+| Result caches | transients `loupe_search_cache_*`, option `loupe_search_cache_generation` | search engine, `WP_Loupe_Utils::clear_search_cache()` | yes |
 
 `WP_Loupe_DB::get_base_path()` defaults to `WP_CONTENT_DIR . '/loupe-search-db'`
 but falls back to the legacy `wp-loupe-db` directory when that exists and the

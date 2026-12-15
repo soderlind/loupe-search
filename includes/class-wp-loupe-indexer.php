@@ -126,13 +126,13 @@ class WP_Loupe_Indexer {
 			// serves content that is no longer publicly searchable. The post-type
 			// guard skips revisions/autosaves, whose type is never indexed.
 			if ( \in_array( $post->post_type, $this->post_types, true ) ) {
-				WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
+				WP_Loupe_Utils::clear_search_cache();
 				$this->delete( $post_id );
 			}
 			return;
 		}
 
-		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
+		WP_Loupe_Utils::clear_search_cache();
 
 		// Indexing runs inside the post save; a failing index must never abort the save.
 		try {
@@ -274,7 +274,7 @@ class WP_Loupe_Indexer {
 		if ( ! 'publish' === $previous_status ) {
 			return;
 		}
-		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
+		WP_Loupe_Utils::clear_search_cache();
 		// Verify if is trashing multiple posts.
 		if ( isset( $_GET[ 'post' ] ) && is_array( $_GET[ 'post' ] ) ) {
 			\check_admin_referer( 'bulk-posts' );
@@ -297,7 +297,7 @@ class WP_Loupe_Indexer {
 		if ( ! in_array( get_post_type( $post_id ), $this->post_types, true ) ) {
 			return;
 		}
-		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
+		WP_Loupe_Utils::clear_search_cache();
 		$this->delete( $post_id );
 	}
 
@@ -395,7 +395,7 @@ class WP_Loupe_Indexer {
 		// Ensure required core columns exist (migration for post_date)
 		$this->ensure_required_columns();
 		// First, clear the search cache
-		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
+		WP_Loupe_Utils::clear_search_cache();
 
 		// Save settings before starting the indexing process
 		$this->save_settings();
@@ -559,7 +559,7 @@ class WP_Loupe_Indexer {
 		// Ensure required core columns exist (migration for post_date)
 		$this->ensure_required_columns();
 		// Clear the search cache
-		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
+		WP_Loupe_Utils::clear_search_cache();
 		// Ensure settings are sane (defaults exist)
 		$this->save_settings();
 		// Clear instance cache to ensure we're using the latest configuration
@@ -610,7 +610,7 @@ class WP_Loupe_Indexer {
 		// Keep internals in sync with state.
 		$this->set_post_types( $post_types );
 		// Clear the search cache on each step (cheap and keeps results consistent).
-		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
+		WP_Loupe_Utils::clear_search_cache();
 
 		$post_type = (string) $post_types[ $idx ];
 		if ( '' === $post_type ) {

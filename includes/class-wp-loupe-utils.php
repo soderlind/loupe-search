@@ -11,6 +11,13 @@ class WP_Loupe_Utils {
 	private const REQUIRED_SQLITE_VERSION = '3.35.0';
 
 	/**
+	 * Option holding the search cache generation, part of every search cache key.
+	 *
+	 * @since 1.9.1
+	 */
+	public const SEARCH_CACHE_GENERATION_OPTION = 'loupe_search_cache_generation';
+
+	/**
 	 * Resolve the post types that are indexed and searched.
 	 *
 	 * Reads the settings screen option, falls back to `post` and `page`, then applies
@@ -391,6 +398,33 @@ class WP_Loupe_Utils {
 		$plugin_data = get_plugin_data( LOUPE_SEARCH_FILE );
 		$version     = $plugin_data[ 'Version' ];
 		return $version;
+	}
+
+	/**
+	 * Current search cache generation: a random token, empty until the cache is first cleared.
+	 *
+	 * @since 1.9.1
+	 * @return string
+	 */
+	public static function search_cache_generation(): string {
+		return (string) get_option( self::SEARCH_CACHE_GENERATION_OPTION, '' );
+	}
+
+	/**
+	 * Invalidate every cached search result.
+	 *
+	 * Replaces the cache generation with a new random token, so results cached
+	 * before are never read again, also when transients live in a persistent
+	 * object cache that remove_transient() cannot list. A token rather than a
+	 * counter: overlapping saves that read the same value still write different
+	 * ones. Then deletes the rows it can find in the options table to free space.
+	 *
+	 * @since 1.9.1
+	 * @return void
+	 */
+	public static function clear_search_cache(): void {
+		update_option( self::SEARCH_CACHE_GENERATION_OPTION, bin2hex( random_bytes( 8 ) ), true );
+		self::remove_transient( 'loupe_search_cache_' );
 	}
 
 	/**

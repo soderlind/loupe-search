@@ -81,7 +81,7 @@ class WP_Loupe_Auto_Reindex {
 		update_option( self::VERSION_OPTION, $version );
 
 		// Search cache keys include the version, so old entries are never read; drop them to free space.
-		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
+		WP_Loupe_Utils::clear_search_cache();
 
 		if ( empty( $this->post_types ) ) {
 			return;
@@ -107,7 +107,7 @@ class WP_Loupe_Auto_Reindex {
 		if ( empty( $changed ) ) {
 			return;
 		}
-		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
+		WP_Loupe_Utils::clear_search_cache();
 
 		$state = get_option( self::STATE_OPTION );
 		if ( ! is_array( $state ) || empty( $state[ 'post_types' ] ) ) {
@@ -373,7 +373,7 @@ class WP_Loupe_Auto_Reindex {
 		$this->delete_directory( $old );
 		WP_Loupe_Factory::clear_instance_cache( $post_type );
 		// Searches during the build may have cached results from the old index.
-		WP_Loupe_Utils::remove_transient( 'loupe_search_cache_' );
+		WP_Loupe_Utils::clear_search_cache();
 	}
 
 	private function get_live_path( string $post_type ): string {

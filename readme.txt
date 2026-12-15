@@ -4,7 +4,7 @@ Tags: search, full-text search, typo-tolerant, bbpress, SQLite
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 1.9.0
+Stable tag: 1.9.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Donate link: https://paypal.me/PerSoderlind
@@ -179,6 +179,9 @@ Use Settings > Loupe Search > Reindex (batched), or run via WP-CLI:
 
 
 == Changelog ==
+
+= 1.9.1 =
+* Fixed: With a persistent object cache (Redis, Memcached), search results cached before a reindex were shown for up to an hour, e.g. a total capped by the old hit limit.
 
 = 1.9.0 =
 * Fixed: Search result pages beyond hit 1000 were empty, even with a raised hit limit.

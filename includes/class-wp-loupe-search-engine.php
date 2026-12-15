@@ -119,7 +119,7 @@ class WP_Loupe_Search_Engine {
 		$requested_sort   = $this->parse_requested_sort( $sort );
 		$query_partitions = $this->query_partitions();
 		$cacheable        = $this->is_cacheable_query( $query );
-		$cache_key        = md5( self::cache_version() . (string) $query . serialize( $this->post_types ) . serialize( $highlight ) . serialize( $requested_sort ) . serialize( $query_partitions ) );
+		$cache_key        = md5( serialize( [ self::cache_version(), (string) $query, $this->post_types, $highlight, $requested_sort, $query_partitions ] ) );
 		$transient_key = "loupe_search_cache_{$cache_key}";
 		$cached_result = $cacheable ? get_transient( $transient_key ) : false;
 		if ( false !== $cached_result ) {
@@ -703,9 +703,10 @@ class WP_Loupe_Search_Engine {
 	}
 
 	/**
-	 * Plugin version, part of every search cache key so results cached by an
-	 * earlier version (different matching or stop words) are never reused, even
-	 * when they live in a persistent object cache.
+	 * Plugin version and search cache generation, part of every search cache key.
+	 * Results cached by an earlier version (different matching or stop words) or
+	 * before an index change (see WP_Loupe_Utils::clear_search_cache()) are never
+	 * reused, even when they live in a persistent object cache.
 	 *
 	 * @return string
 	 */
@@ -717,7 +718,7 @@ class WP_Loupe_Search_Engine {
 				: [];
 			$version = (string) ( $data[ 'Version' ] ?? '' );
 		}
-		return $version;
+		return $version . ':' . WP_Loupe_Utils::search_cache_generation();
 	}
 
 	/**
