@@ -25,8 +25,8 @@
 	},
 	"homepage": "https://github.com/soderlind/loupe-search#readme",
 	"devDependencies": {
-		"@playwright/test": "^1.65.2",
-		"@wordpress/scripts": "^36.1.0",
+		"@playwright/test": "^1.66.0",
+		"@wordpress/scripts": "^38.0.1",
 		"terser-webpack-plugin": "^5.6.1"
 	},
 	"dependencies": {
